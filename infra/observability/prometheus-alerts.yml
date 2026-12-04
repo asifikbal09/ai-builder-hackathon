@@ -1,0 +1,31 @@
+groups:
+  - name: cha-bagan-platform-self-alerts
+    rules:
+      - alert: ChaBaganApiErrorRateHigh
+        expr: >
+          (sum(rate(cha_bagan_http_errors_total[5m]))
+          / clamp_min(sum(rate(cha_bagan_http_requests_total[5m])), 1)) > 0.05
+        for: 2m
+        labels:
+          severity: page
+          component: cha-bagan-api
+        annotations:
+          summary: "CHA-BAGAN OPS AI API 5xx error rate exceeded 5%"
+
+      - alert: ChaBaganOutboxBacklogOrFailures
+        expr: cha_bagan_outbox_pending_total > 20 or cha_bagan_outbox_failed_total > 0
+        for: 1m
+        labels:
+          severity: page
+          component: cha-bagan-worker
+        annotations:
+          summary: "Transactional outbox backlog (>20) or permanent delivery failure detected"
+
+      - alert: ChaBaganGuardrailSpike
+        expr: sum(increase(cha_bagan_guardrail_blocks_total[15m])) >= 5
+        for: 1m
+        labels:
+          severity: warning
+          component: cha-bagan-agent
+        annotations:
+          summary: "Elevated agent guardrail blocks (prompt injection, rejected output, or budget breach)"

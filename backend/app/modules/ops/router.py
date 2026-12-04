@@ -1,11 +1,14 @@
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
 
+from app.core.config import Settings, get_settings
 from app.core.exceptions.errors import NotFoundError
+from app.core.observability import evaluate_platform_self_alerts, platform_metrics
 from app.db.session import SessionDep
 from app.modules.ops.audit_store import PostgresAuditStore
-from app.modules.ops.models import HistoryEvent, OutboxEvent, SystemControl
+from app.modules.ops.models import AgentTrajectory, HistoryEvent, OutboxEvent, SystemControl
 from app.modules.ops.outbox_worker import dispatch_pending_outbox_events, list_outbox_events
 from app.modules.ops.schemas import (
     HistoryEventRead,
@@ -66,3 +69,48 @@ async def dispatch_outbox(
     limit: int = Query(default=50, ge=1, le=500),
 ) -> dict[str, Any]:
     return await dispatch_pending_outbox_events(session, limit=limit)
+
+
+@router.get("/ops/self-alerts")
+async def get_platform_self_alerts(
+    session: SessionDep,
+    cfg: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """Evaluate the 3 platform self-observability alerts live (R13)."""
+    pending = int(
+        (
+            await session.execute(
+                select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "pending")
+            )
+        ).scalar_one()
+        or 0
+    )
+    failed = int(
+        (
+            await session.execute(
+                select(func.count()).select_from(OutboxEvent).where(OutboxEvent.status == "failed")
+            )
+        ).scalar_one()
+        or 0
+    )
+    blocks = int(
+        (
+            await session.execute(
+                select(func.count())
+                .select_from(AgentTrajectory)
+                .where(AgentTrajectory.guardrail_decision != "allow")
+            )
+        ).scalar_one()
+        or 0
+    )
+    alerts = evaluate_platform_self_alerts(
+        api_error_rate=platform_metrics.error_rate(),
+        outbox_pending=pending,
+        outbox_failed=failed,
+        guardrail_block_total=blocks,
+    )
+    return {
+        "instance_id": cfg.INSTANCE_ID,
+        "any_firing": any(a["firing"] for a in alerts),
+        "alerts": alerts,
+    }

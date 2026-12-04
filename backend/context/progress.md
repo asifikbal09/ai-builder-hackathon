@@ -60,18 +60,19 @@
 - **Learn Service & REST API** (`backend/app/modules/learn/service.py`, `router.py`): `GET /api/v1/learn/calibration`, `GET /api/v1/learn/hints`, and `GET /api/v1/incidents/{incident_id}/pir?format=json|markdown`.
 - **Verification**: 79/79 pytest tests passing, 0 mypy issues (79 files), 0 ruff issues.
 
+### 7. R7, R13, R17: Live Observability Stack, Platform Self-Observability & HA API
+
+- **Live Telemetry Port Swap (`TELEMETRY_ADAPTER=live`)** (`backend/app/integrations/telemetry/live.py`): `LiveTelemetryAdapter` querying Prometheus, Loki, and Tempo through the shared ACL (`normalize_metric_labels`, `normalize_span_attributes`, `to_utc`) + `build_telemetry_adapter()` config selector.
+- **Platform Self-Observability & 3 Self-Alerts** (`backend/app/core/observability.py`, `GET /metrics`, `GET /api/v1/ops/self-alerts`, `X-Instance-ID` middleware): Prometheus exposition + live evaluation of `ChaBaganApiErrorRateHigh`, `ChaBaganOutboxBacklogOrFailures`, and `ChaBaganGuardrailSpike`.
+- **Live Observability Stack & HA Compose Overlay** (`infra/observability/`, `docker-compose.ha.yml`): OTel Collector, Prometheus + alert rules, Loki, Tempo, and 2-replica FastAPI (`api-1`, `api-2`) behind Nginx round-robin LB (`:8080`) alongside dedicated `cha-bagan-ops-worker`.
+- **Verification**: 83/83 pytest tests passing, 0 mypy issues (82 files), 0 ruff issues, `docker-compose.ha.yml` validated.
+
 ---
 
 ## Next Target
 
-### Step 7 — R7, R13, R17: Live Observability Stack, Platform Self-Observability & HA API
+### Step 8 — Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 Diagram
 
-1. Live OTel Collector + Prometheus + Loki + Tempo in Docker Compose + live port adapters (`TELEMETRY_ADAPTER=live` swap).
-2. Platform self-observability (`/metrics` Prometheus endpoint + 3 platform self-alerts).
-3. HA API (2+ FastAPI replicas behind local Nginx/Traefik LB) alongside the dedicated `cha-bagan-ops-worker`.
-
----
-
-## Upcoming Roadmap
-
-- **Step 8:** Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 diagram.
+1. Next.js Operator Console (`frontend/`) wired to live FastAPI endpoints (Service Catalog/SLOs, Observe/Burn Rate, Incident Correlate/Attribute/Blast Radius, Agent Trajectory & Guardrails, Remediation/Approval/Verification/Closure, Learn Calibration & PIR, Kill Switch & Self-Alerts).
+2. Chaos & contract tests verifying end-to-end resilience.
+3. 5 Architecture Decision Records (ADRs) + C4 Architecture Diagram (`docs/`).

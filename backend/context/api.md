@@ -373,3 +373,13 @@ Returns ranked prior `OperatorCorrection` hints matching `service_id`, optional 
 #### `GET /api/v1/incidents/{incident_id}/pir`
 Generates a complete Post-Incident Review (PIR) assembled from incident metadata, root cause + evidence count, blast radius, remediation actions, guardrail events, operator corrections, chronological `HistoryEvent` timeline, and follow-up actions.
 - **Query Parameter:** `format=json` *(default)* | `format=markdown` (`text/markdown`)
+
+---
+
+### 9. Platform Self-Observability & HA (Step 7 — R7, R13, R17)
+
+#### `GET /metrics`
+Prometheus text-format (`0.0.4`) self-observability endpoint exposing `cha_bagan_api_up`, `cha_bagan_http_requests_total`, `cha_bagan_http_errors_total`, `cha_bagan_http_request_duration_seconds_*`, `cha_bagan_outbox_pending_total`, `cha_bagan_outbox_failed_total`, and `cha_bagan_guardrail_blocks_total`. Every response also carries `X-Instance-ID`.
+
+#### `GET /api/v1/ops/self-alerts`
+Live evaluation of the 3 platform self-alerts (`ChaBaganApiErrorRateHigh`, `ChaBaganOutboxBacklogOrFailures`, `ChaBaganGuardrailSpike`), mirrored in `infra/observability/prometheus-alerts.yml`.

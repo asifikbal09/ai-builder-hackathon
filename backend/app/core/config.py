@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     OUTBOX_WEBHOOK_URL: str = ""
     OUTBOX_MAX_ATTEMPTS: int = 3
 
+    # Live observability backends (used when TELEMETRY_ADAPTER=live)
+    PROMETHEUS_URL: str = "http://prometheus:9090"
+    LOKI_URL: str = "http://loki:3100"
+    TEMPO_URL: str = "http://tempo:3200"
+    INSTANCE_ID: str = "api-1"
+
     GEMINI_API_KEY: SecretStr = SecretStr(secret_value="your_gemini_api_key_here")
     GEMINI_MODEL: str = "gemini-2.5-flash"
 
