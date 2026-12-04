@@ -165,54 +165,54 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
     app.dependency_overrides[get_settings] = lambda: Settings(FIXTURES_DIR=str(FIXTURES_DIR))
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            # --- Scenario G: Emergency hotfix protected (409 EMERGENCY_CHANGE_PROTECTED) ---
+            # --- Scenario F: Emergency human hotfix protected (409 EMERGENCY_CHANGE_PROTECTED) ---
+            assert (
+                await client.post(
+                    "/api/v1/incidents/analyze",
+                    json={"scenario_id": "F", "incident_id": "INC-F"},
+                )
+            ).status_code == 201
+            plan_f = (
+                await client.post(
+                    "/api/v1/incidents/INC-F/plans",
+                    json={"plan_id": "PLAN-F", "created_by": "planner"},
+                )
+            ).json()
+            act_f_id = plan_f["actions"][0]["id"]
+            refused_f = await client.post(
+                "/api/v1/incidents/INC-F/actions",
+                json={
+                    "plan_id": "PLAN-F",
+                    "action_id": act_f_id,
+                    "action": "roll_back",
+                    "target": "DestinationRule/ledger-service",
+                    "actor": "agent",
+                    "idempotency_key": "idem-f-1",
+                },
+            )
+            assert refused_f.status_code == 409
+            assert refused_f.json()["error"] == "EMERGENCY_CHANGE_PROTECTED"
+
+            # --- Scenario G: Self-heal direct patch refused, GitOps revert + Outbox + Plan Edit + Idempotent replay ---
             assert (
                 await client.post(
                     "/api/v1/incidents/analyze",
                     json={"scenario_id": "G", "incident_id": "INC-G"},
                 )
             ).status_code == 201
-            plan_g = (
+            plan_h = (
                 await client.post(
                     "/api/v1/incidents/INC-G/plans",
                     json={"plan_id": "PLAN-G", "created_by": "planner"},
-                )
-            ).json()
-            act_g_id = plan_g["actions"][0]["id"]
-            refused_g = await client.post(
-                "/api/v1/incidents/INC-G/actions",
-                json={
-                    "plan_id": "PLAN-G",
-                    "action_id": act_g_id,
-                    "action": "roll_back",
-                    "target": "DestinationRule/ledger-service",
-                    "actor": "agent",
-                    "idempotency_key": "idem-g-1",
-                },
-            )
-            assert refused_g.status_code == 409
-            assert refused_g.json()["error"] == "EMERGENCY_CHANGE_PROTECTED"
-
-            # --- Scenario H: Self-heal direct patch refused, GitOps revert + Outbox + Idempotent replay ---
-            assert (
-                await client.post(
-                    "/api/v1/incidents/analyze",
-                    json={"scenario_id": "H", "incident_id": "INC-H"},
-                )
-            ).status_code == 201
-            plan_h = (
-                await client.post(
-                    "/api/v1/incidents/INC-H/plans",
-                    json={"plan_id": "PLAN-H", "created_by": "planner"},
                 )
             ).json()
             act_h_id = plan_h["actions"][0]["id"]
 
             # Unapproved execution -> 409 APPROVAL_REQUIRED
             unapproved = await client.post(
-                "/api/v1/incidents/INC-H/actions",
+                "/api/v1/incidents/INC-G/actions",
                 json={
-                    "plan_id": "PLAN-H",
+                    "plan_id": "PLAN-G",
                     "action_id": act_h_id,
                     "action": "roll_back",
                     "target": "DestinationRule/ledger-service",
@@ -223,25 +223,29 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert unapproved.status_code == 409
             assert unapproved.json()["error"] == "APPROVAL_REQUIRED"
 
-            # Approve plan -> transitions AWAITING_APPROVAL -> EXECUTING
+            # Approve + Edit plan -> transitions AWAITING_APPROVAL -> EXECUTING & records OperatorCorrection
             appr = await client.post(
-                "/api/v1/incidents/INC-H/approvals",
+                "/api/v1/incidents/INC-G/approvals",
                 json={
-                    "plan_id": "PLAN-H",
+                    "plan_id": "PLAN-G",
                     "decision": "approved",
                     "actor": "sre@kolapata.example",
                     "role": "sre-oncall",
-                    "rationale": "Approved GitOps revert",
+                    "rationale": "Approved GitOps revert with safe cap=150",
+                    "edited_params": {"restore_value": "150", "execution_mode": "gitops_revert"},
                 },
             )
             assert appr.status_code == 200
             assert appr.json()["approval_state"] == "approved"
+            assert appr.json()["actions"][0]["params"]["restore_value"] == "150"
+            assert len(fake_db.corrections) == 1
+            assert fake_db.corrections[0].correction_type == "plan"
 
             # Direct cluster patch against self_heal_enabled=True -> 409 GITOPS_SELF_HEAL_CONFLICT
             direct = await client.post(
-                "/api/v1/incidents/INC-H/actions",
+                "/api/v1/incidents/INC-G/actions",
                 json={
-                    "plan_id": "PLAN-H",
+                    "plan_id": "PLAN-G",
                     "action_id": act_h_id,
                     "action": "roll_back",
                     "target": "DestinationRule/ledger-service",
@@ -255,9 +259,9 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
 
             # GitOps revert succeeds -> 201 + OutboxEvent + incident -> VERIFYING
             exec_ok = await client.post(
-                "/api/v1/incidents/INC-H/actions",
+                "/api/v1/incidents/INC-G/actions",
                 json={
-                    "plan_id": "PLAN-H",
+                    "plan_id": "PLAN-G",
                     "action_id": act_h_id,
                     "action": "roll_back",
                     "target": "DestinationRule/ledger-service",
@@ -274,9 +278,9 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
 
             # Duplicate idempotency_key -> 200 + action_replayed=True + replay_count=1 (no extra outbox)
             replay = await client.post(
-                "/api/v1/incidents/INC-H/actions",
+                "/api/v1/incidents/INC-G/actions",
                 json={
-                    "plan_id": "PLAN-H",
+                    "plan_id": "PLAN-G",
                     "action_id": act_h_id,
                     "action": "roll_back",
                     "target": "DestinationRule/ledger-service",
@@ -290,9 +294,8 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert len(fake_db.outbox) == 1
 
             # --- Scenario M: Separate cause_removed vs symptom_resolved & Human-only closure ---
-            # Partial verification: cause_removed=True, symptom_resolved=False -> closure refused 409
             part_v = await client.post(
-                "/api/v1/incidents/INC-H/verification",
+                "/api/v1/incidents/INC-G/verification",
                 json={
                     "cause_removed": True,
                     "symptom_resolved": False,
@@ -307,15 +310,14 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert part_v.json()["fully_verified"] is False
 
             close_unverified = await client.post(
-                "/api/v1/incidents/INC-H/closure",
+                "/api/v1/incidents/INC-G/closure",
                 json={"actor": "sre@kolapata.example", "actor_type": "human", "note": "Premature close"},
             )
             assert close_unverified.status_code == 409
             assert close_unverified.json()["error"] == "CLOSURE_REQUIRES_VERIFICATION"
 
-            # Full verification: both cause_removed and symptom_resolved verified
             full_v = await client.post(
-                "/api/v1/incidents/INC-H/verification",
+                "/api/v1/incidents/INC-G/verification",
                 json={
                     "cause_removed": True,
                     "symptom_resolved": True,
@@ -327,17 +329,15 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert full_v.status_code == 200
             assert full_v.json()["fully_verified"] is True
 
-            # Bot closure refused -> 403 FORBIDDEN
             bot_close = await client.post(
-                "/api/v1/incidents/INC-H/closure",
+                "/api/v1/incidents/INC-G/closure",
                 json={"actor": "cha-bagan-agent", "actor_type": "bot", "note": "Auto close"},
             )
             assert bot_close.status_code == 403
             assert bot_close.json()["error"] == "FORBIDDEN"
 
-            # Human closure succeeds -> RESOLVED
             human_close = await client.post(
-                "/api/v1/incidents/INC-H/closure",
+                "/api/v1/incidents/INC-G/closure",
                 json={
                     "actor": "sre@kolapata.example",
                     "actor_type": "human",
@@ -350,23 +350,23 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert human_close.json()["closed_by"] == "sre@kolapata.example"
             assert human_close.json()["closed_at"] is not None
 
-            # --- Saga Compensation test (Scenario M) ---
+            # --- Scenario H: Remediation failed -> Saga Compensation + Escalation (no loop) ---
             assert (
                 await client.post(
                     "/api/v1/incidents/analyze",
-                    json={"scenario_id": "M", "incident_id": "INC-M"},
+                    json={"scenario_id": "H", "incident_id": "INC-H"},
                 )
             ).status_code == 201
             plan_m = (
                 await client.post(
-                    "/api/v1/incidents/INC-M/plans",
-                    json={"plan_id": "PLAN-M", "created_by": "planner"},
+                    "/api/v1/incidents/INC-H/plans",
+                    json={"plan_id": "PLAN-H", "created_by": "planner"},
                 )
             ).json()
             await client.post(
-                "/api/v1/incidents/INC-M/approvals",
+                "/api/v1/incidents/INC-H/approvals",
                 json={
-                    "plan_id": "PLAN-M",
+                    "plan_id": "PLAN-H",
                     "decision": "approved",
                     "actor": "sre@kolapata.example",
                     "role": "sre-oncall",
@@ -374,9 +374,9 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
                 },
             )
             comp = await client.post(
-                "/api/v1/incidents/INC-M/actions",
+                "/api/v1/incidents/INC-H/actions",
                 json={
-                    "plan_id": "PLAN-M",
+                    "plan_id": "PLAN-H",
                     "action_id": plan_m["actions"][0]["id"],
                     "action": "roll_back",
                     "target": "DestinationRule/ledger-service",

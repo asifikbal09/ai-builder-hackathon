@@ -51,6 +51,9 @@ class RemediationPlanApproval(BaseModel):
     actor: str = Field(min_length=1, max_length=128)
     role: str = Field(min_length=1, max_length=64)
     rationale: str = Field(min_length=1)
+    edited_action_id: str | None = Field(default=None, max_length=64)
+    edited_ladder_level: LadderLevel | None = None
+    edited_params: dict[str, Any] | None = None
 
 
 class RemediationPlanRead(BaseModel):

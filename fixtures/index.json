@@ -33,7 +33,7 @@
       "title": "Genuine upstream 503 (no config change)",
       "file": "scenario-E.compact.json",
       "request_observations": 2000,
-      "metric_series": 2
+      "metric_series": 3
     },
     {
       "id": "F",
@@ -103,7 +103,7 @@
       "title": "Single-merchant blast radius isolation",
       "file": "advanced/scenario-O.compact.json",
       "request_observations": 2000,
-      "metric_series": 2
+      "metric_series": 4
     },
     {
       "id": "P",

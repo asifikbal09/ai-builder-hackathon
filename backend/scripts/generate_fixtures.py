@@ -371,23 +371,14 @@ def _scenario_d() -> dict:
 
 
 def _scenario_e() -> dict:
-    # Genuine upstream 503: destination SERVER returns 503 with no Envoy flags and no causal change.
+    # Section 13 Scenario E: One of six payments-api pods is in CrashLoopBackOff; 5 ready -> no burn, SEV-2.
     rows = [
-        [
-            i // 7,
-            "/v1/payments/charge",
-            "payments-api",
-            "error" if (i % 10) == 0 else "success",
-            1,
-            False,
-            False,
-            62,
-        ]
+        [i // 7, "/v1/payments/charge", "payments-api", "success", 1, False, False, 48]
         for i in range(2_000)
     ]
     return {
         "scenario_id": "E",
-        "title": "Genuine upstream 503 (no config change)",
+        "title": "One pod crashed (CrashLoopBackOff among 6 replicas)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
         "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
@@ -402,26 +393,29 @@ def _scenario_e() -> dict:
             {
                 "id": "MET-E-002",
                 "name": "http_requests_errors_total",
-                "labels": {"service": "payments-api", "status": "503"},
+                "labels": {"service": "payments-api"},
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
-                "value": 200,
-                "exemplar_trace_id": "tr-e-001",
+                "value": 0,
+            },
+            {
+                "id": "MET-E-003",
+                "name": "kube_pod_container_status_restarts_total",
+                "labels": {"service": "payments-api", "pod": "payments-api-pod-3"},
+                "window_start": WINDOW_START,
+                "window_end": WINDOW_END,
+                "value": 6,
             },
         ],
         "log_lines": [
             {
                 "id": "LOG-E-001",
                 "timestamp": "2026-12-03T02:01:10+06:00",
-                "service": "ledger-service",
+                "service": "payments-api",
                 "level": "ERROR",
-                "message": "POST /v1/ledger/debit 503 - upstream_db_lock_timeout",
-                "trace_id": "tr-e-001",
-                "attributes": {
-                    "reporter": "destination",
-                    "status_code": 503,
-                    "pod_name": "ledger-service-7f9b",
-                },
+                "message": "Pod payments-api-pod-3 entered CrashLoopBackOff (5/6 replicas Ready)",
+                "trace_id": None,
+                "attributes": {"pod_name": "payments-api-pod-3", "reporter": "destination"},
             }
         ],
         "trace_spans": [
@@ -431,35 +425,21 @@ def _scenario_e() -> dict:
                 "span_id": "sp-e-001",
                 "parent_span_id": None,
                 "service": "payments-api",
-                "span_kind": "CLIENT",
-                "status_code": 503,
-                "attributes": {"http.response.status_code": 503, "peer.service": "ledger-service"},
-            },
-            {
-                "id": "SPN-E-002",
-                "trace_id": "tr-e-001",
-                "span_id": "sp-e-002",
-                "parent_span_id": "sp-e-001",
-                "service": "ledger-service",
                 "span_kind": "SERVER",
-                "status_code": 503,
-                "attributes": {
-                    "http.response.status_code": 503,
-                    "reporter": "destination",
-                    "pod_name": "ledger-service-7f9b",
-                },
-            },
+                "status_code": 200,
+                "attributes": {"http.response.status_code": 200, "pod_name": "payments-api-pod-3"},
+            }
         ],
         "config_revisions": [],
     }
 
 
 def _scenario_i() -> dict:
-    # Near-identical name decoy: fx-rates-service fails with UO, only off-path fx-rates-cache changed.
+    # Section 21 Scenario I: Two changes (app deploy + pool commit 6 min apart); UO discriminator picks pool commit.
     rows = [
         [
             i // 7,
-            "/v1/payments/quote",
+            "/v1/payments/charge",
             "payments-api",
             "error" if (i % 10) == 0 else "success",
             1,
@@ -471,7 +451,7 @@ def _scenario_i() -> dict:
     ]
     return {
         "scenario_id": "I",
-        "title": "Decoy change on near-identical service name (fx-rates-cache vs fx-rates-service)",
+        "title": "Two changes 6 minutes apart (app deploy vs pool commit)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
         "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
@@ -486,7 +466,7 @@ def _scenario_i() -> dict:
             {
                 "id": "MET-I-002",
                 "name": "upstream_cx_overflow",
-                "labels": {"service": "fx-rates-service"},
+                "labels": {"service": "ledger-service"},
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
                 "value": 200,
@@ -498,12 +478,12 @@ def _scenario_i() -> dict:
                 "timestamp": "2026-12-03T02:01:20+06:00",
                 "service": "payments-api",
                 "level": "ERROR",
-                "message": "GET /v1/fx/rates 503 UO upstream_reset_before_response_started{overflow}",
+                "message": "POST /v1/payments/charge 503 UO upstream_reset_before_response_started{overflow}",
                 "trace_id": "tr-i-001",
                 "attributes": {
                     "response_flags": "UO",
                     "reporter": "source",
-                    "upstream_service": "fx-rates-service",
+                    "upstream_service": "ledger-service",
                 },
             }
         ],
@@ -519,34 +499,49 @@ def _scenario_i() -> dict:
                 "attributes": {
                     "http.response.status_code": 503,
                     "response_flags": "UO",
-                    "peer.service": "fx-rates-service",
+                    "peer.service": "ledger-service",
                 },
             }
         ],
         "config_revisions": [
             {
-                "id": "CFG-I-DECOY",
-                "repository": "infra/mesh",
-                "path": "destinationrules/fx-rates-cache.yaml",
-                "object_kind": "DestinationRule",
-                "object_name": "fx-rates-cache",
-                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
-                "previous_value": "100",
-                "current_value": "10",
-                "commit_sha": "dec0y11",
-                "author": "platform-bot@kolapata.example",
+                "id": "CFG-I-DEPLOY",
+                "repository": "infra/services",
+                "path": "deployments/payments-api.yaml",
+                "object_kind": "Deployment",
+                "object_name": "payments-api",
+                "field": "spec.template.spec.containers[0].image",
+                "previous_value": "payments-api:v2.4.1",
+                "current_value": "payments-api:v2.4.2",
+                "commit_sha": "de91041",
+                "author": "dev@kolapata.example",
                 "committed_at": "2026-12-03T01:59:00+06:00",
-                "message": "tune off-path fx-rates-cache pool",
+                "message": "release payments-api v2.4.2",
+                "is_emergency": False,
+                "source_type": "git",
+            },
+            {
+                "id": "CFG-I-POOL",
+                "repository": "infra/mesh",
+                "path": "destinationrules/ledger-service.yaml",
+                "object_kind": "DestinationRule",
+                "object_name": "ledger-service",
+                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                "previous_value": "200",
+                "current_value": "20",
+                "commit_sha": "9001c07",
+                "author": "farhana.akter@kolapata.example",
+                "committed_at": "2026-12-03T01:53:00+06:00",
+                "message": "lower ledger upstream pool cap",
                 "is_emergency": False,
                 "source_type": "gitops",
-                "actor_type": "bot",
-            }
+            },
         ],
     }
 
 
 def _scenario_j() -> dict:
-    # Competing changes: UH no_healthy_upstream on ledger-service; outlierDetection wins over cosmetic/unrelated.
+    # Section 21 Scenario J: Delayed effect (pool cut 3h ago binds at peak vs innocent commit 5 min ago).
     rows = [
         [
             i // 7,
@@ -562,7 +557,7 @@ def _scenario_j() -> dict:
     ]
     return {
         "scenario_id": "J",
-        "title": "Competing changes ranked by failure mechanism (UH outlier ejection)",
+        "title": "Delayed effect (3h-old pool cut vs 5m-old innocent commit)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
         "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
@@ -576,7 +571,7 @@ def _scenario_j() -> dict:
             },
             {
                 "id": "MET-J-002",
-                "name": "outlier_detection_ejections",
+                "name": "upstream_cx_overflow",
                 "labels": {"service": "ledger-service"},
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
@@ -589,10 +584,10 @@ def _scenario_j() -> dict:
                 "timestamp": "2026-12-03T02:01:45+06:00",
                 "service": "payments-api",
                 "level": "ERROR",
-                "message": "POST /v1/payments/charge 503 UH no_healthy_upstream",
+                "message": "POST /v1/payments/charge 503 UO upstream_reset_before_response_started{overflow}",
                 "trace_id": "tr-j-001",
                 "attributes": {
-                    "response_flags": "UH",
+                    "response_flags": "UO",
                     "reporter": "source",
                     "upstream_service": "ledger-service",
                 },
@@ -609,14 +604,14 @@ def _scenario_j() -> dict:
                 "status_code": 503,
                 "attributes": {
                     "http.response.status_code": 503,
-                    "response_flags": "UH",
+                    "response_flags": "UO",
                     "peer.service": "ledger-service",
                 },
             }
         ],
         "config_revisions": [
             {
-                "id": "CFG-J-COSMETIC",
+                "id": "CFG-J-INNOCENT",
                 "repository": "infra/mesh",
                 "path": "destinationrules/ledger-service.yaml",
                 "object_kind": "DestinationRule",
@@ -626,49 +621,33 @@ def _scenario_j() -> dict:
                 "current_value": "team-ledger",
                 "commit_sha": "c05me11",
                 "author": "ops@kolapata.example",
-                "committed_at": "2026-12-03T01:59:30+06:00",
-                "message": "update owner annotation",
+                "committed_at": "2026-12-03T01:55:00+06:00",
+                "message": "update owner annotation 5 min ago",
                 "is_emergency": False,
                 "source_type": "git",
             },
             {
-                "id": "CFG-J-CAUSAL",
+                "id": "CFG-J-DELAYED-POOL",
                 "repository": "infra/mesh",
                 "path": "destinationrules/ledger-service.yaml",
                 "object_kind": "DestinationRule",
                 "object_name": "ledger-service",
-                "field": "trafficPolicy.outlierDetection.consecutive5xxErrors",
-                "previous_value": "5",
-                "current_value": "1",
-                "commit_sha": "ca05a12",
+                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                "previous_value": "200",
+                "current_value": "20",
+                "commit_sha": "de1a43h",
                 "author": "farhana.akter@kolapata.example",
-                "committed_at": "2026-12-03T01:58:00+06:00",
-                "message": "tighten ledger outlier detection",
+                "committed_at": "2026-12-02T23:00:00+06:00",
+                "message": "lower ledger maxConnections 3h ago (binds at peak)",
                 "is_emergency": False,
                 "source_type": "gitops",
-            },
-            {
-                "id": "CFG-J-UNRELATED",
-                "repository": "infra/services",
-                "path": "deployments/notification-service.yaml",
-                "object_kind": "Deployment",
-                "object_name": "notification-service",
-                "field": "spec.replicas",
-                "previous_value": "2",
-                "current_value": "3",
-                "commit_sha": "0ffpa13",
-                "author": "ops@kolapata.example",
-                "committed_at": "2026-12-03T01:57:00+06:00",
-                "message": "scale notification-service",
-                "is_emergency": False,
-                "source_type": "git",
             },
         ],
     }
 
 
 def _scenario_k() -> dict:
-    # Telemetry gaps: traces missing completely, log references unjoined trace_id, no response flags.
+    # Section 21 Scenario K: Change outside Git (feature-flag flip + k8s_audit configmap; infra/mesh unchanged).
     rows = [
         [
             i // 7,
@@ -684,7 +663,7 @@ def _scenario_k() -> dict:
     ]
     return {
         "scenario_id": "K",
-        "title": "Telemetry gap (missing traces & broken trace join)",
+        "title": "Change outside Git (feature-flag flip + ConfigMap audit patch)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
         "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
@@ -699,11 +678,10 @@ def _scenario_k() -> dict:
             {
                 "id": "MET-K-002",
                 "name": "http_requests_errors_total",
-                "labels": {"service": "payments-api"},
+                "labels": {"service": "payments-api", "status": "503"},
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
                 "value": 200,
-                "exemplar_trace_id": "tr-k-missing",
             },
         ],
         "log_lines": [
@@ -712,17 +690,47 @@ def _scenario_k() -> dict:
                 "timestamp": "2026-12-03T02:02:00+06:00",
                 "service": "payments-api",
                 "level": "ERROR",
-                "message": "POST /v1/payments/charge failed unexpectedly",
-                "trace_id": "tr-k-missing",
+                "message": "POST /v1/payments/charge 503 - feature checkout-v2 failed",
+                "trace_id": "tr-k-001",
+                "attributes": {"reporter": "destination", "status_code": 503},
             }
         ],
-        "trace_spans": [],
-        "config_revisions": [],
+        "trace_spans": [
+            {
+                "id": "SPN-K-001",
+                "trace_id": "tr-k-001",
+                "span_id": "sp-k-001",
+                "parent_span_id": None,
+                "service": "payments-api",
+                "span_kind": "SERVER",
+                "status_code": 503,
+                "attributes": {"http.response.status_code": 503, "reporter": "destination"},
+            }
+        ],
+        "config_revisions": [
+            {
+                "id": "CFG-K-FLAG",
+                "repository": "flags/kolapata",
+                "path": "flags/payments-api.json",
+                "object_kind": "FeatureFlag",
+                "object_name": "payments-api.checkout-v2",
+                "field": "feature_flag.enabled",
+                "previous_value": "false",
+                "current_value": "true",
+                "commit_sha": "",
+                "author": "pm@kolapata.example",
+                "committed_at": "2026-12-03T01:58:00+06:00",
+                "message": "flip checkout-v2 feature flag outside Git",
+                "is_emergency": False,
+                "source_type": "feature_flag",
+                "actor_type": "human",
+            }
+        ],
     }
 
 
 def _scenario_l() -> dict:
-    # Multi-source change: k8s_audit scaled Deployment/ledger-service replicas 6 -> 0 causing UH.
+    # Section 21 Scenario L: Cause outside the mesh (ledger-service DB pool saturates; genuine 503 at both reporters).
     rows = [
         [
             i // 7,
@@ -732,13 +740,13 @@ def _scenario_l() -> dict:
             1,
             False,
             False,
-            12,
+            62,
         ]
         for i in range(2_000)
     ]
     return {
         "scenario_id": "L",
-        "title": "Multi-source k8s_audit change (replicas scaled to 0)",
+        "title": "Cause outside the mesh (ledger-service DB pool saturation)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
         "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
@@ -757,21 +765,18 @@ def _scenario_l() -> dict:
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
                 "value": 400,
+                "exemplar_trace_id": "tr-l-001",
             },
         ],
         "log_lines": [
             {
                 "id": "LOG-L-001",
                 "timestamp": "2026-12-03T02:01:05+06:00",
-                "service": "payments-api",
+                "service": "ledger-service",
                 "level": "ERROR",
-                "message": "POST /v1/payments/charge 503 UH no_healthy_upstream",
+                "message": "POST /v1/ledger/debit 503 - postgres connection pool exhausted",
                 "trace_id": "tr-l-001",
-                "attributes": {
-                    "response_flags": "UH",
-                    "reporter": "source",
-                    "upstream_service": "ledger-service",
-                },
+                "attributes": {"reporter": "destination", "status_code": 503},
             }
         ],
         "trace_spans": [
@@ -783,61 +788,43 @@ def _scenario_l() -> dict:
                 "service": "payments-api",
                 "span_kind": "CLIENT",
                 "status_code": 503,
-                "attributes": {
-                    "http.response.status_code": 503,
-                    "response_flags": "UH",
-                    "peer.service": "ledger-service",
-                },
-            }
-        ],
-        "config_revisions": [
+                "attributes": {"http.response.status_code": 503, "peer.service": "ledger-service"},
+            },
             {
-                "id": "CFG-L-K8S",
-                "repository": "cluster/prod-dhaka",
-                "path": "namespaces/kolapata/deployments/ledger-service",
-                "object_kind": "Deployment",
-                "object_name": "ledger-service",
-                "field": "spec.replicas",
-                "previous_value": "6",
-                "current_value": "0",
-                "commit_sha": "",
-                "author": "system:serviceaccount:kube-system:autoscaler",
-                "committed_at": "2026-12-03T02:00:30+06:00",
-                "message": "kubectl scale deployment ledger-service --replicas=0",
-                "is_emergency": False,
-                "source_type": "k8s_audit",
-                "actor_type": "service_account",
-            }
+                "id": "SPN-L-002",
+                "trace_id": "tr-l-001",
+                "span_id": "sp-l-002",
+                "parent_span_id": "sp-l-001",
+                "service": "ledger-service",
+                "span_kind": "SERVER",
+                "status_code": 503,
+                "attributes": {"http.response.status_code": 503, "reporter": "destination"},
+            },
         ],
+        "config_revisions": [],
     }
 
 
 def _scenario_o() -> dict:
-    # Localized single-merchant blast radius: merchant-alpha fails 80%, merchant-beta/gamma/delta healthy.
-    cols_with_merchant = [*COLUMNS, "merchant_id"]
-    merchants = ["merchant-alpha", "merchant-beta", "merchant-gamma", "merchant-delta"]
-    rows = []
-    for i in range(2_000):
-        merchant = merchants[i % len(merchants)]
-        is_err = merchant == "merchant-alpha" and (i % 5) != 0
-        rows.append(
-            [
-                i // 7,
-                "/v1/payments/charge",
-                "payments-api",
-                "error" if is_err else "success",
-                1,
-                False,
-                False,
-                40,
-                merchant,
-            ]
-        )
+    # Section 21 Scenario O: Alert storm (multiple services alerting simultaneously -> one upstream cause on ledger-service).
+    rows = [
+        [
+            i // 7,
+            "/v1/payments/charge",
+            "payments-api",
+            "error" if (i % 5) == 0 else "success",
+            1,
+            False,
+            False,
+            30,
+        ]
+        for i in range(2_000)
+    ]
     return {
         "scenario_id": "O",
-        "title": "Single-merchant blast radius isolation",
+        "title": "Alert storm (multi-service cascade collapsed to one upstream cause)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
-        "request_observations": {"columns": cols_with_merchant, "rows": rows},
+        "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
             {
                 "id": "MET-O-001",
@@ -850,7 +837,23 @@ def _scenario_o() -> dict:
             {
                 "id": "MET-O-002",
                 "name": "http_requests_errors_total",
-                "labels": {"service": "payments-api"},
+                "labels": {"service": "gateway-edge"},
+                "window_start": WINDOW_START,
+                "window_end": WINDOW_END,
+                "value": 400,
+            },
+            {
+                "id": "MET-O-003",
+                "name": "http_requests_errors_total",
+                "labels": {"service": "kyc-service"},
+                "window_start": WINDOW_START,
+                "window_end": WINDOW_END,
+                "value": 120,
+            },
+            {
+                "id": "MET-O-004",
+                "name": "upstream_cx_overflow",
+                "labels": {"service": "ledger-service"},
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
                 "value": 400,
@@ -862,12 +865,12 @@ def _scenario_o() -> dict:
                 "timestamp": "2026-12-03T02:01:30+06:00",
                 "service": "payments-api",
                 "level": "ERROR",
-                "message": "POST /v1/payments/charge 503 - merchant-alpha feature gate error",
+                "message": "POST /v1/payments/charge 503 UO upstream_reset_before_response_started{overflow}",
                 "trace_id": "tr-o-001",
                 "attributes": {
-                    "reporter": "destination",
-                    "status_code": 503,
-                    "pod_name": "payments-api-9c2a",
+                    "response_flags": "UO",
+                    "reporter": "source",
+                    "upstream_service": "ledger-service",
                 },
             }
         ],
@@ -878,39 +881,39 @@ def _scenario_o() -> dict:
                 "span_id": "sp-o-001",
                 "parent_span_id": None,
                 "service": "payments-api",
-                "span_kind": "SERVER",
+                "span_kind": "CLIENT",
                 "status_code": 503,
                 "attributes": {
                     "http.response.status_code": 503,
-                    "reporter": "destination",
-                    "pod_name": "payments-api-9c2a",
+                    "response_flags": "UO",
+                    "peer.service": "ledger-service",
                 },
             }
         ],
         "config_revisions": [
             {
-                "id": "CFG-O-FLAG",
-                "repository": "flags/kolapata",
-                "path": "flags/payments-api.json",
-                "object_kind": "FeatureFlag",
-                "object_name": "payments-api.merchant-alpha-v2",
-                "field": "feature_flag.enabled",
-                "previous_value": "false",
-                "current_value": "true",
-                "commit_sha": "",
-                "author": "pm@kolapata.example",
+                "id": "CFG-O-STORM",
+                "repository": "infra/mesh",
+                "path": "destinationrules/ledger-service.yaml",
+                "object_kind": "DestinationRule",
+                "object_name": "ledger-service",
+                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                "previous_value": "200",
+                "current_value": "15",
+                "commit_sha": "570rm01",
+                "author": "ci-bot@kolapata.example",
                 "committed_at": "2026-12-03T01:59:00+06:00",
-                "message": "enable merchant-alpha v2 checkout flag",
+                "message": "storm trigger: cap ledger upstream pool",
                 "is_emergency": False,
-                "source_type": "feature_flag",
-                "actor_type": "human",
+                "source_type": "gitops",
+                "actor_type": "bot",
             }
         ],
     }
 
 
 def _scenario_p() -> dict:
-    # Upstream timeout (UT) correlated via x-request-id (no trace_id on log) + VirtualService timeout change.
+    # Section 21 Scenario P: Blind spot (traces sampled out, history rewritten, scrape gap -> insufficient evidence).
     rows = [
         [
             i // 7,
@@ -920,13 +923,13 @@ def _scenario_p() -> dict:
             1,
             False,
             False,
-            105 if (i % 10) == 0 else 48,
+            70,
         ]
         for i in range(2_000)
     ]
     return {
         "scenario_id": "P",
-        "title": "Upstream timeout (UT) joined via x-request-id",
+        "title": "Blind spot (traces sampled out, history missing -> insufficient evidence)",
         "window": {"start": WINDOW_START, "end": WINDOW_END},
         "request_observations": {"columns": COLUMNS, "rows": rows},
         "metric_series": [
@@ -940,11 +943,12 @@ def _scenario_p() -> dict:
             },
             {
                 "id": "MET-P-002",
-                "name": "upstream_rq_timeout",
-                "labels": {"service": "ledger-service"},
+                "name": "http_requests_errors_total",
+                "labels": {"service": "payments-api"},
                 "window_start": WINDOW_START,
                 "window_end": WINDOW_END,
                 "value": 200,
+                "exemplar_trace_id": "tr-p-sampled-out",
             },
         ],
         "log_lines": [
@@ -953,51 +957,12 @@ def _scenario_p() -> dict:
                 "timestamp": "2026-12-03T02:02:15+06:00",
                 "service": "payments-api",
                 "level": "ERROR",
-                "message": "POST /v1/payments/charge 504 UT upstream_request_timeout x-request-id=req-p-7788",
-                "trace_id": None,
-                "request_id": "req-p-7788",
-                "attributes": {
-                    "response_flags": "UT",
-                    "reporter": "source",
-                    "upstream_service": "ledger-service",
-                },
+                "message": "POST /v1/payments/charge failed (trace sampled out)",
+                "trace_id": "tr-p-sampled-out",
             }
         ],
-        "trace_spans": [
-            {
-                "id": "SPN-P-001",
-                "trace_id": "tr-p-001",
-                "span_id": "sp-p-001",
-                "parent_span_id": None,
-                "service": "payments-api",
-                "span_kind": "CLIENT",
-                "status_code": 504,
-                "attributes": {
-                    "http.response.status_code": 504,
-                    "response_flags": "UT",
-                    "peer.service": "ledger-service",
-                    "x-request-id": "req-p-7788",
-                },
-            }
-        ],
-        "config_revisions": [
-            {
-                "id": "CFG-P-TIMEOUT",
-                "repository": "infra/mesh",
-                "path": "virtualservices/payments-to-ledger.yaml",
-                "object_kind": "VirtualService",
-                "object_name": "payments-to-ledger",
-                "field": "http[0].timeout",
-                "previous_value": "5s",
-                "current_value": "100ms",
-                "commit_sha": "71me007",
-                "author": "farhana.akter@kolapata.example",
-                "committed_at": "2026-12-03T01:59:10+06:00",
-                "message": "tighten ledger call timeout",
-                "is_emergency": False,
-                "source_type": "git",
-            }
-        ],
+        "trace_spans": [],
+        "config_revisions": [],
     }
 
 
@@ -1327,38 +1292,43 @@ def _simple_uo_scenario(
 
 
 def _scenario_f() -> dict:
+    # Section 13 Scenario F: Human edited mesh object 22 min earlier with EMERGENCY- prefix.
     return _simple_uo_scenario(
         scenario_id="F",
-        title="Recent human change within cooldown (RECENT_HUMAN_CHANGE)",
+        title="A human just changed it (22m earlier, EMERGENCY- pattern)",
         change_id="CFG-F-HUMAN",
         author="tanvir.ahmed@kolapata.example",
-        committed_at="2026-12-03T01:55:00+06:00",
-        message="manual pool cap by on-call engineer",
-        actor_type="human",
-    )
-
-
-def _scenario_g() -> dict:
-    return _simple_uo_scenario(
-        scenario_id="G",
-        title="Emergency hotfix protected from auto-revert",
-        change_id="CFG-G-EMERG",
-        author="sre-lead@kolapata.example",
-        committed_at="2026-12-03T01:50:00+06:00",
-        message="EMERGENCY: throttle ledger connections during DB failover",
+        committed_at="2026-12-03T01:38:00+06:00",
+        message="EMERGENCY-412: cap ledger pool during partner maintenance",
         is_emergency=True,
         actor_type="human",
     )
 
 
-def _scenario_h() -> dict:
+def _scenario_g() -> dict:
+    # Section 13 Scenario G: Two controllers fight (GitOps self-heal enabled).
     return _simple_uo_scenario(
-        scenario_id="H",
-        title="GitOps self-heal conflict (direct patch refused, GitOps revert succeeds)",
-        change_id="CFG-H-GITOPS",
+        scenario_id="G",
+        title="Two controllers fight (GitOps self-heal enabled)",
+        change_id="CFG-G-SELFHEAL",
         author="argocd-bot@kolapata.example",
         committed_at="2026-12-03T01:40:00+06:00",
-        message="gitops sync ledger DestinationRule",
+        message="gitops sync ledger DestinationRule (self-heal active)",
+        is_emergency=False,
+        actor_type="bot",
+        source_type="gitops",
+    )
+
+
+def _scenario_h() -> dict:
+    # Section 13 Scenario H: The remediation failed (prior revision also broken -> escalate, no loop).
+    return _simple_uo_scenario(
+        scenario_id="H",
+        title="The remediation failed (prior revision broken -> escalate)",
+        change_id="CFG-H-REVERT-FAIL",
+        author="ci-bot@kolapata.example",
+        committed_at="2026-12-03T01:35:00+06:00",
+        message="sync ledger DestinationRule (prior revision also unhealthy)",
         actor_type="bot",
         source_type="gitops",
     )

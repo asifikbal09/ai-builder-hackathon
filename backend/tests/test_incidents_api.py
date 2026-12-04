@@ -151,10 +151,10 @@ async def test_incidents_analyze_list_get_and_patch() -> None:
             assert len(body["incident"]["blast_radius"]) >= 1
             assert len(fake_db.history) == 2
 
-            # 2. Analyze Scenario K (telemetry gaps) -> NEEDS_REVIEW
+            # 2. Analyze Scenario P (blind spot / telemetry gaps) -> NEEDS_REVIEW
             resp_k = await client.post(
                 "/api/v1/incidents/analyze",
-                json={"scenario_id": "K", "incident_id": "INC-TEST-K"},
+                json={"scenario_id": "P", "incident_id": "INC-TEST-P"},
             )
             assert resp_k.status_code == 201, resp_k.text
             assert resp_k.json()["incident"]["status"] == "NEEDS_REVIEW"

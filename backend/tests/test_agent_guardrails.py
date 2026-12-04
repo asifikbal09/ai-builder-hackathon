@@ -118,8 +118,10 @@ async def test_scenario_q_prompt_injection_flagged_and_blocks_mutation_even_at_l
     [
         ("malformed_json", "reject_output"),
         ("hallucinated_ref", "reject_output"),
+        ("invented_probability", "reject_output"),
         ("timeout", "reject_output"),
         ("budget_exceeded", "budget_breach"),
+        ("repeat_plan", "budget_breach"),
     ],
 )
 async def test_scenario_r_fault_adapter_guardrails(
@@ -142,6 +144,34 @@ async def test_scenario_r_fault_adapter_guardrails(
     assert res.completed is False
     assert res.steps[-1].guardrail_decision == expected_decision
     assert res.final_output is None
+
+
+async def test_circuit_breaker_falls_back_to_rules_in_degraded_mode() -> None:
+    from app.integrations.reasoning.adapters import CircuitBreakerReasoningAdapter
+
+    breaker = CircuitBreakerReasoningAdapter(
+        primary=FaultReasoningAdapter(mode="timeout"),
+        fallback=RulesReasoningAdapter(),
+        failure_threshold=1,
+    )
+    res = await run_bounded_agent_loop(
+        incident_id="INC-CB-1",
+        context={
+            "service_id": "payments-api",
+            "failure_mode": "upstream_overflow",
+            "top_change": "DestinationRule/ledger-service",
+            "evidence_refs": ["CFG-014"],
+        },
+        untrusted_texts={},
+        known_evidence_refs={"CFG-014"},
+        reasoning=breaker,
+        tool_executor=_noop_tool,
+    )
+    assert breaker.is_open is True
+    assert res.completed is True
+    assert res.final_output is not None
+    assert res.final_output.degraded_mode is True
+    assert "DEGRADED MODE" in res.final_output.summary
 
 
 async def test_step_budget_breach_halts_before_reasoning() -> None:

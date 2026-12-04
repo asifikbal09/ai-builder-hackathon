@@ -30,7 +30,7 @@ from app.modules.catalog.models import ChangeEvent, MeshObject, SloConfig
 from app.modules.incidents.models import Incident
 from app.modules.incidents.service import get_incident_or_404
 from app.modules.ops.audit_store import PostgresAuditStore
-from app.modules.ops.models import OutboxEvent, SystemControl
+from app.modules.ops.models import OperatorCorrection, OutboxEvent, SystemControl
 from app.modules.remediation.models import IdempotencyKey, RemediationAction, RemediationPlan
 from app.modules.remediation.schemas import RemediationActionCreate, RemediationPlanApproval
 
@@ -187,6 +187,40 @@ async def decide_plan_approval(
     plan.approval_rationale = decision.rationale
     plan.approved_at = now
 
+    # Section 20 Human Checkpoint: if operator edited the plan before approving, record OperatorCorrection.
+    edited = False
+    if decision.edited_ladder_level is not None or decision.edited_params is not None:
+        target_act = (
+            next((a for a in plan.actions if a.id == decision.edited_action_id), None)
+            if decision.edited_action_id
+            else (plan.actions[0] if plan.actions else None)
+        )
+        if target_act is not None:
+            orig_snapshot = {
+                "action_id": target_act.id,
+                "ladder_level": target_act.ladder_level,
+                "params": dict(target_act.params),
+            }
+            if decision.edited_ladder_level is not None:
+                target_act.ladder_level = decision.edited_ladder_level.value
+            if decision.edited_params is not None:
+                target_act.params = dict(decision.edited_params)
+            edited = True
+            session.add(
+                OperatorCorrection(
+                    incident_id=incident.id,
+                    correction_type="plan",
+                    original_value=orig_snapshot,
+                    corrected_value={
+                        "action_id": target_act.id,
+                        "ladder_level": target_act.ladder_level,
+                        "params": dict(target_act.params),
+                    },
+                    rationale=decision.rationale,
+                    actor=decision.actor,
+                )
+            )
+
     cur = IncidentStatus(incident.status)
     if cur == IncidentStatus.AWAITING_APPROVAL:
         if decision.decision == "approved":
@@ -199,12 +233,12 @@ async def decide_plan_approval(
     audit = PostgresAuditStore(session)
     await audit.append_event(
         entity_id=incident.id,
-        event_type=f"plan_{decision.decision}",
+        event_type="plan_edited_and_approved" if edited else f"plan_{decision.decision}",
         actor=decision.actor,
         actor_role=decision.role,
         timestamp=now,
         note=decision.rationale,
-        payload={"plan_id": plan.id, "incident_status": incident.status},
+        payload={"plan_id": plan.id, "incident_status": incident.status, "edited": edited},
     )
     await session.commit()
     return await get_plan_or_404(session, plan.id)

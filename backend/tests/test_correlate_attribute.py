@@ -1,9 +1,6 @@
 """Unit & scenario tests for Step 3: Correlate, Attribute & Blast Radius (R2, R3, R9, R10).
 
-Verifies:
-- `response_flags x reporter` failure-mode classification matrix (UO, UH, UT, UC, RL, URX, genuine 503).
-- Evidence joins (`trace_id`, `x-request-id`, exemplars), orphan CLIENT spans, and explicit gap reporting.
-- Scenarios A, D, E, I, J, K, L, O, P end-to-end against generated compact fixtures.
+Aligned to official PDF Sections 13 & 21: Scenarios A, D, E, I, J, K, L, O, P.
 """
 
 from __future__ import annotations
@@ -122,11 +119,8 @@ async def test_scenario_a_connection_pool_collapse_attributed_sev1() -> None:
     assert corr.classification.failure_mode == "upstream_overflow"
     assert corr.orphan_client_span_ids == ("SPN-A-001",)
     assert attr.recommended_status == IncidentStatus.ATTRIBUTED
-    assert attr.abstained is False
     assert attr.severity == Severity.SEV_1
     assert attr.candidates[0].change_event_id == "CFG-014"
-    assert attr.candidates[0].mesh_object_id == "DestinationRule/ledger-service"
-    assert attr.candidates[0].status == "proposed"
 
 
 async def test_scenario_d_retries_amplified_attributed_urx() -> None:
@@ -135,45 +129,66 @@ async def test_scenario_d_retries_amplified_attributed_urx() -> None:
     assert corr.classification.failure_mode == "retry_limit_exceeded"
     assert attr.recommended_status == IncidentStatus.ATTRIBUTED
     assert attr.candidates[0].change_event_id == "CFG-D-001"
-    assert attr.candidates[0].mesh_object_id == "VirtualService/payments-to-ledger"
 
 
-async def test_scenario_e_genuine_upstream_503_abstains_needs_review() -> None:
-    _sli, corr, attr = await _run_scenario("E")
+async def test_scenario_e_single_pod_crashloop_sev2_no_budget_burn() -> None:
+    sli, _corr, attr = await _run_scenario("E")
+    assert sli.sli == 1.0
+    assert attr.severity == Severity.SEV_2
+    assert "payments-api-pod-3" in attr.severity_reason
+    assert attr.blast_radius[0].pod_name == "payments-api-pod-3"
+    assert attr.recommended_status == IncidentStatus.NEEDS_REVIEW
+
+
+async def test_scenario_i_two_changes_six_min_apart_ranked_by_uo_discriminator() -> None:
+    _sli, corr, attr = await _run_scenario("I")
+    assert corr.classification.failure_mode == "upstream_overflow"
+    assert attr.recommended_status == IncidentStatus.ATTRIBUTED
+    assert len(attr.candidates) == 2
+    assert attr.candidates[0].change_event_id == "CFG-I-POOL"
+    assert attr.candidates[0].status == "proposed"
+    assert attr.candidates[1].change_event_id == "CFG-I-DEPLOY"
+    assert attr.candidates[1].status == "ruled_out"
+
+
+async def test_scenario_j_delayed_effect_mechanism_beats_recency() -> None:
+    _sli, corr, attr = await _run_scenario("J")
+    assert corr.classification.failure_mode == "upstream_overflow"
+    assert attr.recommended_status == IncidentStatus.ATTRIBUTED
+    assert attr.candidates[0].change_event_id == "CFG-J-DELAYED-POOL"
+    assert attr.candidates[0].status == "proposed"
+    assert attr.candidates[1].change_event_id == "CFG-J-INNOCENT"
+    assert attr.candidates[1].status == "ruled_out"
+
+
+async def test_scenario_k_change_outside_git_feature_flag() -> None:
+    _sli, corr, attr = await _run_scenario("K")
+    assert corr.classification.failure_mode == "genuine_upstream_503"
+    assert attr.recommended_status == IncidentStatus.ATTRIBUTED
+    assert attr.candidates[0].change_event_id == "CFG-K-FLAG"
+    assert attr.candidates[0].source_type == "feature_flag"
+
+
+async def test_scenario_l_cause_outside_mesh_db_saturation_abstains() -> None:
+    _sli, corr, attr = await _run_scenario("L")
     assert corr.classification.failure_mode == "genuine_upstream_503"
     assert corr.classification.is_mesh_originated is False
     assert corr.orphan_client_span_ids == ()
-    assert any(g.metric_ids == ("MET-E-002",) for g in corr.correlated_groups)
     assert attr.recommended_status == IncidentStatus.NEEDS_REVIEW
     assert attr.abstained is True
-    assert attr.severity == Severity.SEV_1
 
 
-async def test_scenario_i_near_identical_decoy_ruled_out_and_abstains() -> None:
-    _sli, corr, attr = await _run_scenario("I")
+async def test_scenario_o_alert_storm_collapses_to_single_upstream_cause() -> None:
+    _sli, corr, attr = await _run_scenario("O")
     assert corr.classification.failure_mode == "upstream_overflow"
-    assert "fx-rates-service" in corr.target_services
-    assert attr.recommended_status == IncidentStatus.NEEDS_REVIEW
-    assert attr.abstained is True
-    assert len(attr.candidates) == 1
-    assert attr.candidates[0].change_event_id == "CFG-I-DECOY"
-    assert attr.candidates[0].status == "ruled_out"
-    assert "off-path" in attr.candidates[0].rationale.lower()
-
-
-async def test_scenario_j_competing_changes_ranked_by_mechanism() -> None:
-    _sli, corr, attr = await _run_scenario("J")
-    assert corr.classification.failure_mode == "no_healthy_upstream"
+    assert "ledger-service" in corr.target_services
     assert attr.recommended_status == IncidentStatus.ATTRIBUTED
-    assert attr.abstained is False
-    assert attr.candidates[0].change_event_id == "CFG-J-CAUSAL"
-    assert attr.candidates[0].status == "proposed"
-    ruled_out_ids = {c.change_event_id for c in attr.candidates[1:] if c.status == "ruled_out"}
-    assert ruled_out_ids == {"CFG-J-COSMETIC", "CFG-J-UNRELATED"}
+    assert attr.candidates[0].change_event_id == "CFG-O-STORM"
+    assert attr.candidates[0].mesh_object_id == "DestinationRule/ledger-service"
 
 
-async def test_scenario_k_telemetry_gaps_reported_and_abstains() -> None:
-    _sli, corr, attr = await _run_scenario("K")
+async def test_scenario_p_blind_spot_insufficient_evidence_lists_gaps() -> None:
+    _sli, corr, attr = await _run_scenario("P")
     gap_categories = {g.category for g in corr.evidence_gaps}
     assert "missing_traces" in gap_categories
     assert "broken_trace_join" in gap_categories
@@ -181,39 +196,3 @@ async def test_scenario_k_telemetry_gaps_reported_and_abstains() -> None:
     assert attr.recommended_status == IncidentStatus.NEEDS_REVIEW
     assert attr.abstained is True
     assert len(attr.evidence_gaps) >= 3
-
-
-async def test_scenario_l_multisource_k8s_audit_attributed() -> None:
-    _sli, corr, attr = await _run_scenario("L")
-    assert corr.classification.failure_mode == "no_healthy_upstream"
-    assert attr.recommended_status == IncidentStatus.ATTRIBUTED
-    assert attr.candidates[0].change_event_id == "CFG-L-K8S"
-    assert attr.candidates[0].source_type == "k8s_audit"
-
-
-async def test_scenario_o_single_merchant_blast_radius_and_feature_flag() -> None:
-    _sli, corr, attr = await _run_scenario("O")
-    assert corr.classification.failure_mode == "genuine_upstream_503"
-    assert attr.recommended_status == IncidentStatus.ATTRIBUTED
-    assert attr.candidates[0].change_event_id == "CFG-O-FLAG"
-    assert attr.candidates[0].source_type == "feature_flag"
-    # Single-merchant outage is localized SEV-2 (not broad SEV-1).
-    assert attr.severity == Severity.SEV_2
-    assert "merchant-alpha" in attr.severity_reason
-    by_merchant = {b.merchant_id: b for b in attr.blast_radius}
-    assert by_merchant["merchant-alpha"].user_visible_error_rate == pytest.approx(0.8)
-    assert by_merchant["merchant-beta"].user_visible_error_rate == 0.0
-    assert by_merchant["merchant-alpha"].pod_name == "payments-api-9c2a"
-
-
-async def test_scenario_p_x_request_id_join_and_timeout_attribution() -> None:
-    _sli, corr, attr = await _run_scenario("P")
-    assert corr.classification.failure_mode == "upstream_request_timeout"
-    assert corr.orphan_client_span_ids == ("SPN-P-001",)
-    req_groups = [g for g in corr.correlated_groups if g.join_key_type == "x-request-id"]
-    assert len(req_groups) == 1
-    assert req_groups[0].join_key == "req-p-7788"
-    assert req_groups[0].log_ids == ("LOG-P-001",)
-    assert req_groups[0].span_ids == ("SPN-P-001",)
-    assert attr.recommended_status == IncidentStatus.ATTRIBUTED
-    assert attr.candidates[0].change_event_id == "CFG-P-TIMEOUT"

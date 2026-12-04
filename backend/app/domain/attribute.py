@@ -405,9 +405,10 @@ def compute_severity(
     blast_radius: tuple[BlastRadiusEntry, ...],
     abstained: bool,
     failure_mode: FailureMode,
+    degraded_pod_name: str | None = None,
 ) -> tuple[Severity, str]:
     """Assign calibrated incident severity with a human-readable severity_reason."""
-    if sli.low_traffic_guard_triggered and not latency_sli.breached:
+    if sli.low_traffic_guard_triggered and not latency_sli.breached and degraded_pod_name is None:
         return (
             Severity.UNATTRIBUTED,
             f"Low-traffic guard triggered ({sli.total_requests} < {sli.low_traffic_min_requests} requests); severity unattributed.",
@@ -430,7 +431,13 @@ def compute_severity(
         or err_rate >= 0.01
         or latency_sli.breached
         or single_merchant_only
+        or degraded_pod_name is not None
     ):
+        if degraded_pod_name is not None and err_rate < 0.01:
+            return (
+                Severity.SEV_2,
+                f"Single pod degraded ({degraded_pod_name}) among healthy replicas; no SLO budget burn.",
+            )
         if single_merchant_only:
             merchant = next(iter(affected_merchants))
             return (
@@ -588,6 +595,14 @@ def attribute_incident(
             )
         )
 
+    degraded_pod: str | None = None
+    for line in logs:
+        if "crashloopbackoff" in line.message.lower() or "oomkilled" in line.message.lower():
+            pod = line.attributes.get("pod_name") or line.attributes.get("k8s.pod.name")
+            if pod:
+                degraded_pod = str(pod)
+                break
+
     recommended_status = IncidentStatus.NEEDS_REVIEW if abstained else IncidentStatus.ATTRIBUTED
     severity, severity_reason = compute_severity(
         is_edge_path=is_edge_path,
@@ -597,6 +612,7 @@ def attribute_incident(
         blast_radius=blast_radius,
         abstained=abstained,
         failure_mode=mode,
+        degraded_pod_name=degraded_pod,
     )
 
     return AttributionOutcome(
