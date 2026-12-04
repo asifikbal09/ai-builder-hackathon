@@ -67,12 +67,13 @@
 - **Live Observability Stack & HA Compose Overlay** (`infra/observability/`, `docker-compose.ha.yml`): OTel Collector, Prometheus + alert rules, Loki, Tempo, and 2-replica FastAPI (`api-1`, `api-2`) behind Nginx round-robin LB (`:8080`) alongside dedicated `cha-bagan-ops-worker`.
 - **Verification**: 83/83 pytest tests passing, 0 mypy issues (82 files), 0 ruff issues, `docker-compose.ha.yml` validated.
 
+### 8. Next.js Operator Console, Chaos/Contract Tests, 5 ADRs & C4 Diagram
+
+- **UX-First Next.js 16 Operator Console** (`frontend/src/`): persistent top command bar (4 demo roles, live `X-Instance-ID`, platform self-alert pill, live `global_kill_switch`), 4-tab workspace (`Incident Workbench` with 18-scenario A–R launcher, guided lifecycle stepper, attribution confirm/correct/decline, bounded agent + trajectory replay, recovery ladder + plan-edit approval + idempotent replay + saga failure simulation, separate verification + human-only closure + PIR Markdown export; `Observe & SLO Config` with live `PATCH /slo` recompute; `Learn & Calibration`; `Platform Health & Outbox`), all timestamps displayed in BST (UTC+6).
+- **Chaos & Port Contract Tests** (`backend/tests/test_chaos_and_contracts.py`): verifies telemetry port parity (`Fixture` vs `Live`) and mid-incident LLM + worker outage resilience with zero lost or duplicated actions.
+- **Architecture Documentation** (`docs/adrs/ADR-001`..`ADR-005` + `docs/architecture-c4.md`): 5 ADRs (including GitOps self-heal conflict prevention and code guardrails outside the LLM) and C4 Context & Container diagrams.
+- **Verification**: Backend **88/88 pytest**, **0 mypy** (83 files), **0 ruff**; Frontend **0 ESLint**, **production Next.js build passing**; full 10-container HA + live OTel/Prometheus/Loki/Tempo stack verified live.
+
 ---
 
-## Next Target
-
-### Step 8 — Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 Diagram
-
-1. Next.js Operator Console (`frontend/`) wired to live FastAPI endpoints (Service Catalog/SLOs, Observe/Burn Rate, Incident Correlate/Attribute/Blast Radius, Agent Trajectory & Guardrails, Remediation/Approval/Verification/Closure, Learn Calibration & PIR, Kill Switch & Self-Alerts).
-2. Chaos & contract tests verifying end-to-end resilience.
-3. 5 Architecture Decision Records (ADRs) + C4 Architecture Diagram (`docs/`).
+## Status: ALL STEPS (0–8) COMPLETE (R1–R17, Scenarios A–R)
