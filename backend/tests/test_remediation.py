@@ -71,6 +71,11 @@ class _RemediationSessionDouble(_InMemoryIncidentSession):
                 return _FakeResult(scalar=self.plans.get(val))
             rows = [p for p in self.plans.values() if p.incident_id == val]
             return _FakeResult(rows=rows)
+        if "FROM outbox_events" in text:
+            if "outbox_events.status =" in text:
+                pending = [e for e in self.outbox if e.status == "pending"]
+                return _FakeResult(rows=pending)
+            return _FakeResult(rows=list(self.outbox))
         return await super().execute(stmt)
 
     def add(self, obj: object) -> None:
@@ -83,6 +88,8 @@ class _RemediationSessionDouble(_InMemoryIncidentSession):
             self.idempotency_keys[obj.key] = obj
         elif isinstance(obj, OutboxEvent):
             obj.created_at = now
+            obj.status = obj.status or "pending"
+            obj.attempts = obj.attempts or 0
             self.outbox.append(obj)
         else:
             super().add(obj)
@@ -382,5 +389,11 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert comp.json()["execution_state"] == "compensated"
             assert comp.json()["incident_status"] == "ESCALATED"
             assert fake_db.outbox[-1].topic == "gitops.compensation"
+
+            # --- Outbox Dispatcher test ---
+            disp = await client.post("/api/v1/ops/outbox/dispatch")
+            assert disp.status_code == 200
+            assert disp.json()["dispatched_count"] == 2
+            assert all(e.status == "dispatched" and e.attempts == 1 for e in fake_db.outbox)
     finally:
         app.dependency_overrides.clear()

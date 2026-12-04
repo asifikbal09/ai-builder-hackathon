@@ -356,6 +356,9 @@ Records independent `cause_removed` and `symptom_resolved` verification timestam
 Human-only closure (`403 FORBIDDEN` for bots/service accounts). Refuses with `409 CLOSURE_REQUIRES_VERIFICATION` unless both `cause_removed_at` and `symptom_resolved_at` are recorded.
 - **Response `200 OK`:** `IncidentRead` (`status: "RESOLVED"`)
 
+#### `GET /api/v1/ops/outbox` & `POST /api/v1/ops/outbox/dispatch`
+Inspects transactional `OutboxEvent` rows and dispatches `pending` events (`SKIP LOCKED`), marking them `dispatched` with `attempts` and `dispatched_at`. Also runnable as a standalone worker (`python -m app.modules.ops.outbox_worker`).
+
 ---
 
 ## Planned Endpoints (Step 6)

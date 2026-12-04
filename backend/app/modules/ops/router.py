@@ -1,11 +1,15 @@
-from fastapi import APIRouter
+from typing import Any
+
+from fastapi import APIRouter, Query
 
 from app.core.exceptions.errors import NotFoundError
 from app.db.session import SessionDep
 from app.modules.ops.audit_store import PostgresAuditStore
-from app.modules.ops.models import HistoryEvent, SystemControl
+from app.modules.ops.models import HistoryEvent, OutboxEvent, SystemControl
+from app.modules.ops.outbox_worker import dispatch_pending_outbox_events, list_outbox_events
 from app.modules.ops.schemas import (
     HistoryEventRead,
+    OutboxEventRead,
     SystemControlRead,
     SystemControlUpdate,
 )
@@ -45,3 +49,20 @@ async def set_kill_switch(body: SystemControlUpdate, session: SessionDep) -> Sys
     await session.flush()
     await session.refresh(ctrl)
     return ctrl
+
+
+@router.get("/ops/outbox", response_model=list[OutboxEventRead])
+async def get_outbox_events(
+    session: SessionDep,
+    status: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[OutboxEvent]:
+    return await list_outbox_events(session, status=status, limit=limit)
+
+
+@router.post("/ops/outbox/dispatch")
+async def dispatch_outbox(
+    session: SessionDep,
+    limit: int = Query(default=50, ge=1, le=500),
+) -> dict[str, Any]:
+    return await dispatch_pending_outbox_events(session, limit=limit)
