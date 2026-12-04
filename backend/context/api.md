@@ -361,8 +361,15 @@ Inspects transactional `OutboxEvent` rows and dispatches `pending` events (`SKIP
 
 ---
 
-## Planned Endpoints (Step 6)
+### 8. Learn — Calibration, Correction Reuse & PIR Export (Step 6 — R14)
 
-| Step | Method | Path | Purpose |
-|---|---|---|---|
-| Step 6 (R14) | `GET` | `/api/v1/learn/calibration` | Attribution precision, abstention rate, PIR export, and operator corrections |
+#### `GET /api/v1/learn/calibration`
+Computes live calibration metrics across persisted incidents, attributions, agent trajectories, and operator corrections:
+- `attribution_precision`, `abstention_rate`, `confirmed`/`corrected`/`declined`/`proposed` counts, `guardrail_blocks` (`flag_injection`, `reject_output`, `budget_breach`, `policy_deny`), and recent `operator_corrections`.
+
+#### `GET /api/v1/learn/hints`
+Returns ranked prior `OperatorCorrection` hints matching `service_id`, optional `failure_mode`, and optional `mesh_object_id` so recurring failure modes reuse past operator learnings.
+
+#### `GET /api/v1/incidents/{incident_id}/pir`
+Generates a complete Post-Incident Review (PIR) assembled from incident metadata, root cause + evidence count, blast radius, remediation actions, guardrail events, operator corrections, chronological `HistoryEvent` timeline, and follow-up actions.
+- **Query Parameter:** `format=json` *(default)* | `format=markdown` (`text/markdown`)

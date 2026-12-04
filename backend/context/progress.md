@@ -54,19 +54,24 @@
 - **Remediation Service, GitOps Saga + Outbox & REST API** (`backend/app/modules/remediation/service.py`, `router.py`): `POST/GET /api/v1/incidents/{id}/plans`, `POST /api/v1/incidents/{id}/approvals`, `POST /api/v1/incidents/{id}/actions` (with `200` + `action_replayed` idempotent replay, transactional `OutboxEvent`, and saga compensation), `POST /api/v1/incidents/{id}/verification`, and human-only `POST /api/v1/incidents/{id}/closure` (`403` for bots, `409 CLOSURE_REQUIRES_VERIFICATION` if unverified).
 - **Fixtures & Verification**: generated Scenarios **F, G, H, M** (all 18 Scenarios A–R now in `fixtures/`), verified with 75/75 pytest tests, 0 mypy issues (73 files), and 0 ruff issues.
 
+### 6. R14: Learn — Calibration Metrics, PIR Generator & Operator Correction Reuse
+
+- **Pure-Domain Learn Engine** (`backend/app/domain/learn.py`): `compute_calibration_metrics` (attribution precision, abstention rate, guardrail block counts), `match_operator_correction_hints` (ranks reusable prior corrections by service, failure mode, and target), and `build_pir_document` + `render_pir_markdown` (blameless PIR with timeline and follow-up actions).
+- **Learn Service & REST API** (`backend/app/modules/learn/service.py`, `router.py`): `GET /api/v1/learn/calibration`, `GET /api/v1/learn/hints`, and `GET /api/v1/incidents/{incident_id}/pir?format=json|markdown`.
+- **Verification**: 79/79 pytest tests passing, 0 mypy issues (79 files), 0 ruff issues.
+
 ---
 
 ## Next Target
 
-### Step 6 — R14: Learn (Calibration Metrics, PIR Generator & Operator Correction Reuse)
+### Step 7 — R7, R13, R17: Live Observability Stack, Platform Self-Observability & HA API
 
-1. Calibration metrics (`GET /api/v1/learn/calibration`): attribution precision, abstention rate, guardrail block counts, and operator correction ledger.
-2. Post-Incident Review (PIR) generator (`GET /api/v1/incidents/{id}/pir`): structured markdown/JSON PIR from incident, timeline (`HistoryEvent`), attributions, blast radius, actions, and verification.
-3. Operator correction reuse: surface prior `OperatorCorrection` hints during attribution/planning for recurring service/failure-mode patterns.
+1. Live OTel Collector + Prometheus + Loki + Tempo in Docker Compose + live port adapters (`TELEMETRY_ADAPTER=live` swap).
+2. Platform self-observability (`/metrics` Prometheus endpoint + 3 platform self-alerts).
+3. HA API (2+ FastAPI replicas behind local Nginx/Traefik LB) alongside the dedicated `cha-bagan-ops-worker`.
 
 ---
 
 ## Upcoming Roadmap
 
-- **Step 7 (R7, R13, R17):** Live OTel Collector + Prometheus/Loki/Tempo + Live port swap, Platform self-observability + 3 alerts, HA API (2+ instances behind local LB) + separate worker.
 - **Step 8:** Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 diagram.
