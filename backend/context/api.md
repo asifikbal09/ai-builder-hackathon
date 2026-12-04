@@ -328,13 +328,38 @@ Replays all persisted `AgentTrajectory` steps, tool calls, and guardrail decisio
 
 ---
 
-## Planned Endpoints (Steps 5–6)
+### 7. Remediation, Safety Chain, GitOps Saga, Verification & Closure (Step 5 — R4, R5, R6, R11, R12)
+
+#### `POST /api/v1/incidents/{incident_id}/plans`
+Proposes a lowest-blast-radius recovery ladder plan (auto-generated via `propose_recovery_plan` or explicit `actions`), tags each action with `IdempotencyClass` and `reversibility_assessment`, and advances the incident lifecycle (`ATTRIBUTED → PLANNING → AWAITING_APPROVAL` / `EXECUTING` / `ESCALATED`).
+- **Response `201 Created`:** `RemediationPlanRead`
+
+#### `GET /api/v1/incidents/{incident_id}/plans`
+Lists all remediation plans and actions for an incident.
+
+#### `POST /api/v1/incidents/{incident_id}/approvals`
+Approves, rejects, or escalates a remediation plan (`AWAITING_APPROVAL → EXECUTING` / `NEEDS_REVIEW` / `ESCALATED`), recording actor, role, and rationale.
+- **Response `200 OK`:** Updated `RemediationPlanRead`
+
+#### `POST /api/v1/incidents/{incident_id}/actions`
+Executes an action through:
+1. **Idempotency cache**: duplicate `idempotency_key` returns **`200 OK`** with `action_replayed: true` and incremented `replay_count` (never re-executes).
+2. **Chain of Responsibility Safety Chain**: `KillSwitchGuard`, `EmergencyChangeFreezeGuard`, `SelfHealConflictGuard`, `RecentHumanChangeGuard` (`409 RECENT_HUMAN_CHANGE`), `ApprovalGuard` (`409 APPROVAL_REQUIRED`), `IrreversibleActionGuard`.
+3. **GitOps Saga + Outbox**: persists `OutboxEvent` (`gitops.remediation` or `gitops.compensation` on mid-saga failure) in the same transaction and advances `EXECUTING → VERIFYING`.
+- **Response `201 Created`** (first execution) or **`200 OK`** (idempotent replay).
+
+#### `POST /api/v1/incidents/{incident_id}/verification`
+Records independent `cause_removed` and `symptom_resolved` verification timestamps (enforcing `post_sli >= slo.objective` when supplied).
+- **Response `200 OK`:** `{ "incident": IncidentRead, "cause_removed": bool, "symptom_resolved": bool, "fully_verified": bool, "summary": str }`
+
+#### `POST /api/v1/incidents/{incident_id}/closure`
+Human-only closure (`403 FORBIDDEN` for bots/service accounts). Refuses with `409 CLOSURE_REQUIRES_VERIFICATION` unless both `cause_removed_at` and `symptom_resolved_at` are recorded.
+- **Response `200 OK`:** `IncidentRead` (`status: "RESOLVED"`)
+
+---
+
+## Planned Endpoints (Step 6)
 
 | Step | Method | Path | Purpose |
 |---|---|---|---|
-| Step 5 (R4) | `POST` | `/api/v1/incidents/{id}/plans` | Propose recovery ladder plan with safety classifications |
-| Step 5 (R4, R15) | `POST` | `/api/v1/incidents/{id}/approvals` | Approve, edit, reject, or escalate a plan/action |
-| Step 5 (R5, R11) | `POST` | `/api/v1/incidents/{id}/actions` | Execute approved action (idempotent replay returns `200` + `action_replayed`) |
-| Step 5 (R6, R12) | `POST` | `/api/v1/incidents/{id}/verification` | Record separate `cause_removed` & `symptom_resolved` verification |
-| Step 5 (R6) | `POST` | `/api/v1/incidents/{id}/closure` | Human-only closure recording budget consumed (refuses `409` if unverified) |
 | Step 6 (R14) | `GET` | `/api/v1/learn/calibration` | Attribution precision, abstention rate, PIR export, and operator corrections |

@@ -58,7 +58,7 @@ ALLOWED_TRANSITIONS: dict[IncidentStatus, frozenset[IncidentStatus]] = {
         }
     ),
     IncidentStatus.AWAITING_APPROVAL: frozenset(
-        {IncidentStatus.EXECUTING, IncidentStatus.NEEDS_REVIEW}
+        {IncidentStatus.EXECUTING, IncidentStatus.NEEDS_REVIEW, IncidentStatus.ESCALATED}
     ),
     IncidentStatus.EXECUTING: frozenset({IncidentStatus.VERIFYING, IncidentStatus.ESCALATED}),
     IncidentStatus.VERIFYING: frozenset(

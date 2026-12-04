@@ -36,6 +36,27 @@
       "metric_series": 2
     },
     {
+      "id": "F",
+      "title": "Recent human change within cooldown",
+      "file": "scenario-F.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "G",
+      "title": "Emergency hotfix protected from auto-revert",
+      "file": "scenario-G.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "H",
+      "title": "GitOps self-heal conflict",
+      "file": "scenario-H.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
       "id": "I",
       "title": "Decoy change on near-identical service name",
       "file": "scenario-I.compact.json",
@@ -60,6 +81,13 @@
       "id": "L",
       "title": "Multi-source k8s_audit change (replicas scaled to 0)",
       "file": "scenario-L.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "M",
+      "title": "Partial recovery blocks closure",
+      "file": "scenario-M.compact.json",
       "request_observations": 2000,
       "metric_series": 2
     },

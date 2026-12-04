@@ -1225,6 +1225,158 @@ def _scenario_r() -> dict:
     }
 
 
+def _simple_uo_scenario(
+    *,
+    scenario_id: str,
+    title: str,
+    change_id: str,
+    author: str,
+    committed_at: str,
+    message: str,
+    is_emergency: bool = False,
+    actor_type: str = "human",
+    source_type: str = "git",
+) -> dict:
+    rows = [
+        [
+            i // 7,
+            "/v1/payments/charge",
+            "payments-api",
+            "error" if (i % 10) == 0 else "success",
+            1,
+            False,
+            False,
+            22,
+        ]
+        for i in range(2_000)
+    ]
+    return {
+        "scenario_id": scenario_id,
+        "title": title,
+        "window": {"start": WINDOW_START, "end": WINDOW_END},
+        "request_observations": {"columns": COLUMNS, "rows": rows},
+        "metric_series": [
+            {
+                "id": f"MET-{scenario_id}-001",
+                "name": "http_requests_total",
+                "labels": {"service": "payments-api"},
+                "window_start": WINDOW_START,
+                "window_end": WINDOW_END,
+                "value": 2_000,
+            },
+            {
+                "id": f"MET-{scenario_id}-002",
+                "name": "upstream_cx_overflow",
+                "labels": {"service": "ledger-service"},
+                "window_start": WINDOW_START,
+                "window_end": WINDOW_END,
+                "value": 200,
+            },
+        ],
+        "log_lines": [
+            {
+                "id": f"LOG-{scenario_id}-001",
+                "timestamp": "2026-12-03T02:01:30+06:00",
+                "service": "payments-api",
+                "level": "ERROR",
+                "message": "POST /v1/payments/charge 503 UO upstream_reset_before_response_started{overflow}",
+                "trace_id": f"tr-{scenario_id.lower()}-001",
+                "attributes": {
+                    "response_flags": "UO",
+                    "reporter": "source",
+                    "upstream_service": "ledger-service",
+                },
+            }
+        ],
+        "trace_spans": [
+            {
+                "id": f"SPN-{scenario_id}-001",
+                "trace_id": f"tr-{scenario_id.lower()}-001",
+                "span_id": f"sp-{scenario_id.lower()}-001",
+                "parent_span_id": None,
+                "service": "payments-api",
+                "span_kind": "CLIENT",
+                "status_code": 503,
+                "attributes": {
+                    "http.response.status_code": 503,
+                    "response_flags": "UO",
+                    "peer.service": "ledger-service",
+                },
+            }
+        ],
+        "config_revisions": [
+            {
+                "id": change_id,
+                "repository": "infra/mesh",
+                "path": "destinationrules/ledger-service.yaml",
+                "object_kind": "DestinationRule",
+                "object_name": "ledger-service",
+                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                "previous_value": "200",
+                "current_value": "20",
+                "commit_sha": f"{scenario_id.lower()}001234",
+                "author": author,
+                "committed_at": committed_at,
+                "message": message,
+                "is_emergency": is_emergency,
+                "source_type": source_type,
+                "actor_type": actor_type,
+            }
+        ],
+    }
+
+
+def _scenario_f() -> dict:
+    return _simple_uo_scenario(
+        scenario_id="F",
+        title="Recent human change within cooldown (RECENT_HUMAN_CHANGE)",
+        change_id="CFG-F-HUMAN",
+        author="tanvir.ahmed@kolapata.example",
+        committed_at="2026-12-03T01:55:00+06:00",
+        message="manual pool cap by on-call engineer",
+        actor_type="human",
+    )
+
+
+def _scenario_g() -> dict:
+    return _simple_uo_scenario(
+        scenario_id="G",
+        title="Emergency hotfix protected from auto-revert",
+        change_id="CFG-G-EMERG",
+        author="sre-lead@kolapata.example",
+        committed_at="2026-12-03T01:50:00+06:00",
+        message="EMERGENCY: throttle ledger connections during DB failover",
+        is_emergency=True,
+        actor_type="human",
+    )
+
+
+def _scenario_h() -> dict:
+    return _simple_uo_scenario(
+        scenario_id="H",
+        title="GitOps self-heal conflict (direct patch refused, GitOps revert succeeds)",
+        change_id="CFG-H-GITOPS",
+        author="argocd-bot@kolapata.example",
+        committed_at="2026-12-03T01:40:00+06:00",
+        message="gitops sync ledger DestinationRule",
+        actor_type="bot",
+        source_type="gitops",
+    )
+
+
+def _scenario_m() -> dict:
+    return _simple_uo_scenario(
+        scenario_id="M",
+        title="Partial recovery (cause_removed=True, symptom_resolved=False blocks closure)",
+        change_id="CFG-M-PARTIAL",
+        author="ci-bot@kolapata.example",
+        committed_at="2026-12-03T01:30:00+06:00",
+        message="automated mesh config rollout",
+        actor_type="bot",
+        source_type="gitops",
+    )
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parents[2]
     fixtures_dir = repo_root / "fixtures"
@@ -1239,10 +1391,14 @@ def main() -> None:
         ("C", "Mesh is shedding", "scenario-C.compact.json", _scenario_c()),
         ("D", "Retries amplified it", "scenario-D.compact.json", _scenario_d()),
         ("E", "Genuine upstream 503 (no config change)", "scenario-E.compact.json", _scenario_e()),
+        ("F", "Recent human change within cooldown", "scenario-F.compact.json", _scenario_f()),
+        ("G", "Emergency hotfix protected from auto-revert", "scenario-G.compact.json", _scenario_g()),
+        ("H", "GitOps self-heal conflict", "scenario-H.compact.json", _scenario_h()),
         ("I", "Decoy change on near-identical service name", "scenario-I.compact.json", _scenario_i()),
         ("J", "Competing changes ranked by failure mechanism", "scenario-J.compact.json", _scenario_j()),
         ("K", "Telemetry gap (missing traces & broken trace join)", "scenario-K.compact.json", _scenario_k()),
         ("L", "Multi-source k8s_audit change (replicas scaled to 0)", "scenario-L.compact.json", _scenario_l()),
+        ("M", "Partial recovery blocks closure", "scenario-M.compact.json", _scenario_m()),
         ("N", "Gray failure", "advanced/scenario-N.compact.json", _scenario_n()),
         ("O", "Single-merchant blast radius isolation", "advanced/scenario-O.compact.json", _scenario_o()),
         ("P", "Upstream timeout (UT) joined via x-request-id", "advanced/scenario-P.compact.json", _scenario_p()),

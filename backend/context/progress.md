@@ -48,22 +48,25 @@
 - **Agent Orchestration & Trajectory Replay API** (`backend/app/modules/incidents/agent_service.py`, `router.py`): `POST /api/v1/incidents/{id}/agent/run` and `GET /api/v1/incidents/{id}/trajectory` persisting every step into `agent_trajectories` and logging to `AuditStore`.
 - **Fixtures & Verification**: generated `fixtures/agentic/scenario-Q.compact.json` and `scenario-R.compact.json`, verified with 67/67 pytest tests, 0 mypy issues (69 files), and 0 ruff issues.
 
+### 5. R4, R5, R6, R11, R12: Recovery Ladder, Safety Chain, GitOps Saga & Verification
+
+- **Pure-Domain Recovery Ladder, Safety Chain & Verification** (`backend/app/domain/remediation.py`): lowest-blast-radius recovery ladder (`propose_recovery_plan`), 6-guard Chain of Responsibility (`KillSwitchGuard`, `EmergencyChangeFreezeGuard`, `SelfHealConflictGuard`, `RecentHumanChangeGuard`, `ApprovalGuard`, `IrreversibleActionGuard`), and separate `cause_removed` vs `symptom_resolved` verification (`evaluate_recovery_verification`).
+- **Remediation Service, GitOps Saga + Outbox & REST API** (`backend/app/modules/remediation/service.py`, `router.py`): `POST/GET /api/v1/incidents/{id}/plans`, `POST /api/v1/incidents/{id}/approvals`, `POST /api/v1/incidents/{id}/actions` (with `200` + `action_replayed` idempotent replay, transactional `OutboxEvent`, and saga compensation), `POST /api/v1/incidents/{id}/verification`, and human-only `POST /api/v1/incidents/{id}/closure` (`403` for bots, `409 CLOSURE_REQUIRES_VERIFICATION` if unverified).
+- **Fixtures & Verification**: generated Scenarios **F, G, H, M** (all 18 Scenarios A–R now in `fixtures/`), verified with 75/75 pytest tests, 0 mypy issues (73 files), and 0 ruff issues.
+
 ---
 
 ## Next Target
 
-### Step 5 — R4, R5, R6, R11, R12: Recovery Ladder, Safety Chain, GitOps Saga & Verification
+### Step 6 — R14: Learn (Calibration Metrics, PIR Generator & Operator Correction Reuse)
 
-1. Recovery ladder planner (`retry_with_backoff` → `refresh` → `circuit_break` → `fall_back` → `roll_back` → `quarantine` → `escalate`) with `IdempotencyClass` tagging (`POST /api/v1/incidents/{id}/plans`).
-2. Chain of Responsibility Safety Chain (approval gate `409 APPROVAL_REQUIRED`, recent human change gate `409 RECENT_HUMAN_CHANGE`, blast-radius & kill-switch checks, `POST /api/v1/incidents/{id}/approvals`).
-3. Idempotent action executor + GitOps Saga & Outbox (`POST /api/v1/incidents/{id}/actions` returning `200` + `action_replayed` on duplicate idempotency key).
-4. Separate `cause_removed` vs `symptom_resolved` verification (`POST /api/v1/incidents/{id}/verification`) and human-only closure (`POST /api/v1/incidents/{id}/closure`, `409 CLOSURE_REQUIRES_VERIFICATION` if unverified).
-5. Verify against **Scenarios F, G, H, M**.
+1. Calibration metrics (`GET /api/v1/learn/calibration`): attribution precision, abstention rate, guardrail block counts, and operator correction ledger.
+2. Post-Incident Review (PIR) generator (`GET /api/v1/incidents/{id}/pir`): structured markdown/JSON PIR from incident, timeline (`HistoryEvent`), attributions, blast radius, actions, and verification.
+3. Operator correction reuse: surface prior `OperatorCorrection` hints during attribution/planning for recurring service/failure-mode patterns.
 
 ---
 
 ## Upcoming Roadmap
 
-- **Step 6 (R14):** Learn — Calibration metrics, PIR generator, operator correction reuse.
 - **Step 7 (R7, R13, R17):** Live OTel Collector + Prometheus/Loki/Tempo + Live port swap, Platform self-observability + 3 alerts, HA API (2+ instances behind local LB) + separate worker.
 - **Step 8:** Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 diagram.
