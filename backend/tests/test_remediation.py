@@ -397,3 +397,31 @@ async def test_scenarios_f_g_h_m_end_to_end_remediation_lifecycle() -> None:
             assert all(e.status == "dispatched" and e.attempts == 1 for e in fake_db.outbox)
     finally:
         app.dependency_overrides.clear()
+
+
+async def test_outbox_dispatcher_retries_and_marks_failed_after_max_attempts() -> None:
+    import uuid
+
+    from app.modules.ops.outbox_worker import dispatch_pending_outbox_events
+
+    fake_db = _RemediationSessionDouble()
+    evt = OutboxEvent(
+        id=uuid.uuid4(),
+        aggregate_id="INC-FAIL",
+        topic="gitops.remediation",
+        payload={"target": "DestinationRule/ledger-service"},
+        status="pending",
+        attempts=0,
+    )
+    fake_db.add(evt)
+
+    async def _always_fail(_e: OutboxEvent) -> None:
+        raise RuntimeError("webhook unreachable")
+
+    r1 = await dispatch_pending_outbox_events(fake_db, deliver=_always_fail, max_attempts=2)  # type: ignore[arg-type]
+    assert r1["dispatched_count"] == 0 and r1["failed_count"] == 0
+    assert evt.status == "pending" and evt.attempts == 1
+
+    r2 = await dispatch_pending_outbox_events(fake_db, deliver=_always_fail, max_attempts=2)  # type: ignore[arg-type]
+    assert r2["failed_count"] == 1
+    assert evt.status == "failed" and evt.attempts == 2
