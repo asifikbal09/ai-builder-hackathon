@@ -267,7 +267,7 @@ Runs the full **Observe → Correlate → Attribute → Blast Radius** pipeline 
   "actor": "cha-bagan-correlator"
 }
 ```
-- **Response `201 Created`:** `{ "incident": IncidentRead, "correlation": ..., "attribution": ... }`
+- **Response `201 Created`:** `{ "incident": IncidentRead, "correlation": ..., "attribution": ..., "prior_correction_hints": [...] }`
 - **Errors:** `404 NOT_FOUND` if scenario fixture or service/SLO is missing.
 
 #### `GET /api/v1/incidents`

@@ -66,6 +66,7 @@ async def analyze_scenario_incident(
         "incident": IncidentRead.model_validate(result["incident"]).model_dump(mode="json"),
         "correlation": result["correlation"],
         "attribution": result["attribution"],
+        "prior_correction_hints": result["prior_correction_hints"],
     }
 
 

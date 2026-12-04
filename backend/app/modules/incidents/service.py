@@ -21,6 +21,7 @@ from app.domain.burn_rate import (
     evaluate_burn_rate,
 )
 from app.domain.correlate import CorrelationResult, correlate_telemetry
+from app.domain.learn import CorrectionRecord, match_operator_correction_hints
 from app.domain.lifecycle import validate_transition
 from app.domain.models import ConfigRevision, IncidentStatus
 from app.domain.observe import (
@@ -276,11 +277,53 @@ async def analyze_and_persist_incident(
 
     await session.commit()
 
+    # Surface matching prior operator corrections for this service / failure mode (R14 reuse).
+    corr_rows = list(
+        (
+            await session.execute(
+                select(OperatorCorrection).order_by(OperatorCorrection.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    prior_hints: list[dict[str, Any]] = []
+    if corr_rows:
+        corr_inc_ids = {c.incident_id for c in corr_rows}
+        svc_pairs = (
+            await session.execute(
+                select(Incident.id, Incident.service_id).where(Incident.id.in_(corr_inc_ids))
+            )
+        ).all()
+        svc_by_inc = {iid: sid for iid, sid in svc_pairs}
+        records = [
+            CorrectionRecord(
+                correction_id=str(c.id),
+                incident_id=c.incident_id,
+                service_id=svc_by_inc.get(c.incident_id, ""),
+                correction_type=c.correction_type,
+                original_value=dict(c.original_value),
+                corrected_value=dict(c.corrected_value),
+                rationale=c.rationale,
+                actor=c.actor,
+                created_at=c.created_at,
+            )
+            for c in corr_rows
+        ]
+        matched = match_operator_correction_hints(
+            records,
+            service_id=service_id,
+            failure_mode=outcome.failure_mode,
+            mesh_object_id=top_candidate.mesh_object_id if top_candidate else None,
+        )
+        prior_hints = [asdict(h) for h in matched]
+
     persisted = await get_incident_or_404(session, inc_id)
     return {
         "incident": persisted,
         "correlation": asdict(correlation),
         "attribution": asdict(outcome),
+        "prior_correction_hints": prior_hints,
     }
 
 

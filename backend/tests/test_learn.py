@@ -198,6 +198,17 @@ async def test_learn_calibration_hints_and_pir_api() -> None:
             assert len(hints.json()) == 1
             assert hints.json()[0]["incident_id"] == "INC-LEARN-J"
 
+            # 4b. Analyze a new Scenario J incident -> prior_correction_hints auto-injected in /analyze
+            re_j = await client.post(
+                "/api/v1/incidents/analyze",
+                json={"scenario_id": "J", "incident_id": "INC-LEARN-J2"},
+            )
+            assert re_j.status_code == 201
+            auto_hints = re_j.json()["prior_correction_hints"]
+            assert len(auto_hints) == 1
+            assert auto_hints[0]["incident_id"] == "INC-LEARN-J"
+            assert auto_hints[0]["corrected_field"] == "trafficPolicy.outlierDetection.baseEjectionTime"
+
             # 5. GET /api/v1/incidents/INC-LEARN-A/pir (JSON and Markdown)
             pir_json = await client.get("/api/v1/incidents/INC-LEARN-A/pir")
             assert pir_json.status_code == 200
