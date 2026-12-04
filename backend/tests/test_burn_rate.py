@@ -125,6 +125,8 @@ def test_occurrences_vs_timeslices_budgeting() -> None:
     assert occ.tiers[0].long_error_rate == pytest.approx(1_000 / 60_000, abs=1e-6)
     # Timeslices: 2 / 60 = 3.333% (33.33x)
     assert ts.tiers[0].long_error_rate == pytest.approx(2 / 60, abs=1e-6)
+    assert ts.tiers[0].long_burn_rate is not None
+    assert occ.tiers[0].long_burn_rate is not None
     assert ts.tiers[0].long_burn_rate > occ.tiers[0].long_burn_rate
 
 
