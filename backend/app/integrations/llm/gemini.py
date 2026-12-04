@@ -22,12 +22,12 @@ def to_contents(messages: list[ChatMessage]) -> list[types.Content]:
     ]
 
 
-def to_gemini_tools(tools: list[ToolSpec]) -> list[types.Tool]:
+def to_gemini_tools(tools: list[ToolSpec]) -> types.ToolListUnion:
     declarations = [
         types.FunctionDeclaration(
             name=t.name,
             description=t.description,
-            parameters=t.parameters,
+            parameters=types.Schema.model_validate(t.parameters) if t.parameters else None,
         )
         for t in tools
     ]
@@ -79,14 +79,16 @@ class GeminiProvider:
             if not response.function_calls:
                 return LLMReply(text=response.text or "", tool_calls=called)
 
-            contents.append(response.candidates[0].content)
+            if response.candidates and response.candidates[0].content is not None:
+                contents.append(response.candidates[0].content)
             response_parts = []
             for fc in response.function_calls:
+                fc_name = fc.name or ""
                 args = dict(fc.args or {})
-                called.append(fc.name)
-                result = await run_tool(fc.name, args)
+                called.append(fc_name)
+                result = await run_tool(fc_name, args)
                 response_parts.append(
-                    types.Part.from_function_response(name=fc.name, response=result)
+                    types.Part.from_function_response(name=fc_name, response=result)
                 )
             contents.append(types.Content(role="user", parts=response_parts))
 

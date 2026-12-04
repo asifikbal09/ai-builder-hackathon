@@ -29,9 +29,58 @@
       "metric_series": 4
     },
     {
+      "id": "E",
+      "title": "Genuine upstream 503 (no config change)",
+      "file": "scenario-E.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "I",
+      "title": "Decoy change on near-identical service name",
+      "file": "scenario-I.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "J",
+      "title": "Competing changes ranked by failure mechanism",
+      "file": "scenario-J.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "K",
+      "title": "Telemetry gap (missing traces & broken trace join)",
+      "file": "scenario-K.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "L",
+      "title": "Multi-source k8s_audit change (replicas scaled to 0)",
+      "file": "scenario-L.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
       "id": "N",
       "title": "Gray failure",
       "file": "advanced/scenario-N.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "O",
+      "title": "Single-merchant blast radius isolation",
+      "file": "advanced/scenario-O.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "P",
+      "title": "Upstream timeout (UT) joined via x-request-id",
+      "file": "advanced/scenario-P.compact.json",
       "request_observations": 2000,
       "metric_series": 2
     }

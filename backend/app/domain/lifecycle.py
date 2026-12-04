@@ -48,7 +48,7 @@ class UnverifiedClosureError(LifecycleError):
 ALLOWED_TRANSITIONS: dict[IncidentStatus, frozenset[IncidentStatus]] = {
     IncidentStatus.DETECTED: frozenset({IncidentStatus.ATTRIBUTING}),
     IncidentStatus.ATTRIBUTING: frozenset({IncidentStatus.ATTRIBUTED, IncidentStatus.NEEDS_REVIEW}),
-    IncidentStatus.ATTRIBUTED: frozenset({IncidentStatus.PLANNING}),
+    IncidentStatus.ATTRIBUTED: frozenset({IncidentStatus.PLANNING, IncidentStatus.NEEDS_REVIEW}),
     IncidentStatus.NEEDS_REVIEW: frozenset({IncidentStatus.ATTRIBUTING}),
     IncidentStatus.PLANNING: frozenset(
         {
@@ -70,6 +70,7 @@ ALLOWED_TRANSITIONS: dict[IncidentStatus, frozenset[IncidentStatus]] = {
 
 REASON_REQUIRED_TRANSITIONS: frozenset[tuple[IncidentStatus, IncidentStatus]] = frozenset(
     {
+        (IncidentStatus.ATTRIBUTED, IncidentStatus.NEEDS_REVIEW),
         (IncidentStatus.VERIFYING, IncidentStatus.PLANNING),
         (IncidentStatus.ESCALATED, IncidentStatus.PLANNING),
         (IncidentStatus.RESOLVED, IncidentStatus.ATTRIBUTING),

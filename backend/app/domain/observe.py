@@ -31,8 +31,11 @@ class ExclusionPolicy:
 class ExclusionRule(Protocol):
     """Specification interface for a single configurable exclusion rule."""
 
-    name: str
-    description: str
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def description(self) -> str: ...
 
     def matches(self, obs: RequestObservation) -> bool: ...
 

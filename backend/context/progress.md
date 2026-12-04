@@ -34,22 +34,28 @@
 - **4-Tier Multi-Window Burn Rate Engine** (`backend/app/domain/burn_rate.py`): `14.4×`/`6×`/`3×`/`1×` ANDed windows + single-window comparison, `observed_only` vs `clean_prior` (Errata #5), 72h 1-min counters, counter resets, scrape-gap no-data alert, Occurrences vs Timeslices, OpenSLO v1 & Prometheus rule export.
 - **Observe API Endpoints** (`backend/app/modules/observe/`): `GET /api/v1/observations`, `POST /api/v1/scenarios/{scenario_id}/evaluate`, `GET /api/v1/slo/{service_id}/export` wired to live Postgres `SloConfig`.
 
+### 3. R2, R3, R9, R10: Correlate, Attribute & Blast Radius
+
+- **Pure-Domain Telemetry Correlation & Failure Classifier** (`backend/app/domain/correlate.py`): joins metrics (including exemplars), logs, and traces across `trace_id`, `x-request-id`, and normalized service labels; detects orphan `CLIENT` spans; classifies `response_flags × reporter` (`UO`, `UH`, `UT`, `UC`, `RL`, `URX`, genuine upstream `503`, latency degradation); and reports explicit telemetry/join gaps.
+- **Pure-Domain Attribution, Abstention & Blast Radius Engine** (`backend/app/domain/attribute.py`): mechanism-based candidate ranking across multi-source changes (`git`, `gitops`, `k8s_audit`, `feature_flag`), exact target alignment blocking near-identical name decoys (`fx-rates-cache` vs `fx-rates-service`), abstention (`NEEDS_REVIEW`) when evidence is missing/ambiguous/non-causal, per-(service, route, pod, merchant) blast radius, and calibrated severity (`SEV-1`/`SEV-2`/`SEV-3`/`UNATTRIBUTED`).
+- **Incidents Service & REST API** (`backend/app/modules/incidents/service.py`, `router.py`): `POST /api/v1/incidents/analyze`, `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}`, `PATCH /api/v1/incidents/{id}` persisting 3NF incident/attribution/evidence/blast-radius/change rows and append-only `AuditStore` lifecycle transitions.
+- **Fixtures & Verification**: generated compact fixtures and verified **Scenarios A, D, E, I, J, K, L, O, P** (50/50 pytest tests passing + live Postgres smoke test).
+
 ---
 
 ## Next Target
 
-### Step 3 — R2, R3, R9, R10: Correlate, Attribute & Blast Radius
+### Step 4 — R15 & R16: Bounded Agent Loop & Code Guardrails
 
-1. Evidence joins (`trace_id`, `x-request-id`, exemplars, normalized labels) with explicit gap reporting and orphan `CLIENT` span handling.
-2. `response_flags × reporter` failure-mode classification (`UO`, `UH`, `UT`, `UC`, `RL`, `URX`, genuine upstream 503).
-3. Multi-source change ingestion (Git, GitOps, K8s audit, feature flags), mechanism-based candidate ranking, abstention (`NEEDS_REVIEW`), blast radius & severity.
-4. Verify against **Scenarios A, D, E, I, J, K, L, O, P**.
+1. Allowlisted tool registry + bounded agent loop with trajectory persistence & replay (`GET /api/v1/incidents/{id}/trajectory`).
+2. Autonomy levels (`L0`–`L3`) + live `global_kill_switch` enforcement.
+3. Prompt-injection, output-schema, and token/step budget guardrails + swappable LLM / Rules / Fault reasoning adapters.
+4. Verify against **Scenarios Q, R**.
 
 ---
 
 ## Upcoming Roadmap
 
-- **Step 4 (R15 & R16):** Bounded Agent Loop & Code Guardrails — Allowlisted tools, trajectory replay, `L0`–`L3` + kill switch, prompt-injection/output/budget guardrails, LLM + Rules + Fault adapters. _(Scenarios Q, R)_
 - **Step 5 (R4, R5, R6, R11, R12):** Safety Chain (Chain of Responsibility), GitOps Saga + Outbox, Separate `cause_removed` vs `symptom_resolved`, human closure. _(Scenarios F, G, H, M)_
 - **Step 6 (R14):** Learn — Calibration metrics, PIR generator, operator correction reuse.
 - **Step 7 (R7, R13, R17):** Live OTel Collector + Prometheus/Loki/Tempo + Live port swap, Platform self-observability + 3 alerts, HA API (2+ instances behind local LB) + separate worker.

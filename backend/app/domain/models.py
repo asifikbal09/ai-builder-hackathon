@@ -69,6 +69,7 @@ class MetricSeries:
     window_start: datetime
     window_end: datetime
     value: float
+    exemplar_trace_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,8 @@ class LogLine:
     level: str
     message: str
     trace_id: str | None = None
+    request_id: str | None = None
+    attributes: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -108,3 +111,7 @@ class ConfigRevision:
     committed_at: datetime
     message: str
     is_emergency: bool = False
+    source_type: str = "git"
+    actor_type: str = "human"
+    merged_at: datetime | None = None
+    synced_at: datetime | None = None

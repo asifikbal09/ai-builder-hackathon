@@ -134,17 +134,24 @@ def parse_metric_series(
 ) -> list[MetricSeries]:
     if not raw:
         return []
-    return [
-        MetricSeries(
-            id=str(item["id"]),
-            name=str(item["name"]),
-            labels=normalize_metric_labels(item.get("labels")),
-            window_start=to_utc(item["window_start"], window_start),
-            window_end=to_utc(item["window_end"], window_start),
-            value=float(item["value"]),
+    result: list[MetricSeries] = []
+    for item in raw:
+        labels = normalize_metric_labels(item.get("labels"))
+        exemplar = item.get("exemplar_trace_id") or labels.get("trace_id")
+        if exemplar is None and isinstance(item.get("exemplar"), dict):
+            exemplar = item["exemplar"].get("trace_id")
+        result.append(
+            MetricSeries(
+                id=str(item["id"]),
+                name=str(item["name"]),
+                labels=labels,
+                window_start=to_utc(item["window_start"], window_start),
+                window_end=to_utc(item["window_end"], window_start),
+                value=float(item["value"]),
+                exemplar_trace_id=str(exemplar) if exemplar is not None else None,
+            )
         )
-        for item in raw
-    ]
+    return result
 
 
 def parse_log_lines(
@@ -153,17 +160,23 @@ def parse_log_lines(
 ) -> list[LogLine]:
     if not raw:
         return []
-    return [
-        LogLine(
-            id=str(item["id"]),
-            timestamp=to_utc(item["timestamp"], window_start),
-            service=str(item["service"]),
-            level=str(item["level"]),
-            message=str(item["message"]),
-            trace_id=str(item["trace_id"]) if item.get("trace_id") is not None else None,
+    result: list[LogLine] = []
+    for item in raw:
+        attrs = dict(item.get("attributes") or {})
+        req_id = item.get("request_id") or item.get("x_request_id") or attrs.get("x-request-id")
+        result.append(
+            LogLine(
+                id=str(item["id"]),
+                timestamp=to_utc(item["timestamp"], window_start),
+                service=str(item["service"]),
+                level=str(item["level"]),
+                message=str(item["message"]),
+                trace_id=str(item["trace_id"]) if item.get("trace_id") is not None else None,
+                request_id=str(req_id) if req_id is not None else None,
+                attributes=attrs,
+            )
         )
-        for item in raw
-    ]
+    return result
 
 
 def parse_trace_spans(raw: list[dict[str, Any]] | None) -> list[TraceSpan]:
@@ -202,11 +215,19 @@ def parse_config_revisions(
             field=str(item["field"]),
             previous_value=str(item["previous_value"]),
             current_value=str(item["current_value"]),
-            commit_sha=str(item["commit_sha"]),
+            commit_sha=str(item.get("commit_sha", "")),
             author=str(item["author"]),
             committed_at=to_utc(item["committed_at"], window_start),
             message=str(item.get("message", "")),
             is_emergency=bool(item.get("is_emergency", False)),
+            source_type=str(item.get("source_type", "git")),
+            actor_type=str(item.get("actor_type", "human")),
+            merged_at=(
+                to_utc(item["merged_at"], window_start) if item.get("merged_at") is not None else None
+            ),
+            synced_at=(
+                to_utc(item["synced_at"], window_start) if item.get("synced_at") is not None else None
+            ),
         )
         for item in raw
     ]

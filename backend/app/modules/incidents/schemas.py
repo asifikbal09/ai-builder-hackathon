@@ -90,6 +90,19 @@ class IncidentPatch(BaseModel):
     reason: str = Field(min_length=1)
 
 
+class AttributionDecisionRequest(BaseModel):
+    decision: Literal["confirm", "correct", "decline"]
+    attribution_id: uuid.UUID | None = None
+    mesh_object_id: str | None = Field(default=None, max_length=128)
+    change_event_id: str | None = Field(default=None, max_length=64)
+    field: str | None = Field(default=None, max_length=256)
+    previous_value: str | None = None
+    current_value: str | None = None
+    failure_mode: str | None = Field(default=None, min_length=1, max_length=64)
+    actor: str = Field(min_length=1, max_length=128)
+    rationale: str = Field(min_length=1)
+
+
 class IncidentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

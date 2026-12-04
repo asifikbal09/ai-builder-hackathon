@@ -251,14 +251,60 @@ Exports the service's live Postgres `SloConfig` and 4-tier burn ladder as OpenSL
 
 ---
 
-## Planned Endpoints (Steps 3–6)
+### 5. Incidents — Correlate, Attribute & Blast Radius (Step 3 — R2, R3, R9, R10)
+
+#### `POST /api/v1/incidents/analyze`
+Runs the full **Observe → Correlate → Attribute → Blast Radius** pipeline for a scenario fixture against live Postgres `Service`, `SloConfig`, and `MeshObject` catalog rows, persists the `Incident`, ranked `IncidentAttribution` candidates, `AttributionEvidence`, `IncidentBlastRadius`, `ChangeEvent` records, and append-only `AuditStore` lifecycle events.
+
+- **Request Body:**
+```json
+{
+  "scenario_id": "A",
+  "service_id": "payments-api",
+  "incident_id": null,
+  "window_assumption": "observed_only",
+  "prefer_corrected": false,
+  "actor": "cha-bagan-correlator"
+}
+```
+- **Response `201 Created`:** `{ "incident": IncidentRead, "correlation": ..., "attribution": ... }`
+- **Errors:** `404 NOT_FOUND` if scenario fixture or service/SLO is missing.
+
+#### `GET /api/v1/incidents`
+Lists persisted incidents (with nested `attributions`, `evidence`, and `blast_radius`) ordered newest first.
+- **Query Parameters:** `status`, `severity`, `service_id` (all optional).
+
+#### `GET /api/v1/incidents/{incident_id}`
+Returns the full `IncidentRead` view for a single incident.
+
+#### `PATCH /api/v1/incidents/{incident_id}`
+Updates `status` (enforced by the Section 9 lifecycle state machine), `severity`, `severity_reason`, or `autonomy_level`, recording an append-only `AuditStore` event.
+- **Errors:** `409 INVALID_STATE_TRANSITION` or `409 CLOSURE_REQUIRES_VERIFICATION` on illegal transitions.
+
+#### `POST /api/v1/incidents/{incident_id}/attribution`
+Allows an operator to `confirm`, `decline` (moves incident to `NEEDS_REVIEW`), or `correct` (inserts rank-1 `corrected` attribution and transitions `NEEDS_REVIEW → ATTRIBUTED`) an incident's attribution. Records an `OperatorCorrection` row on `decline`/`correct` and an append-only `AuditStore` event.
+
+- **Request Body:**
+```json
+{
+  "decision": "confirm",
+  "attribution_id": null,
+  "mesh_object_id": null,
+  "change_event_id": null,
+  "field": null,
+  "failure_mode": null,
+  "actor": "sre@kolapata.example",
+  "rationale": "Verified in Envoy config"
+}
+```
+- **Response `200 OK`:** Updated `IncidentRead` object.
+
+---
+
+## Planned Endpoints (Steps 4–6)
 
 | Step | Method | Path | Purpose |
 |---|---|---|---|
-| Step 3 (R2, R3) | `GET` | `/api/v1/incidents` | List incidents with filters (`severity`, `status`, `service_id`) |
-| Step 3 (R2, R3) | `GET` | `/api/v1/incidents/{id}` | Full incident view: SLI, attributions + evidence, blast radius, plans, history |
-| Step 3 (R2) | `POST` | `/api/v1/incidents/{id}/attribution` | Confirm, correct, or decline attribution (`NEEDS_REVIEW`) |
-| Step 3 (R3) | `PATCH` | `/api/v1/incidents/{id}` | Change severity/autonomy with reason or move back to review |
 | Step 4 (R15, R16) | `GET` | `/api/v1/incidents/{id}/trajectory` | Replay bounded agent steps, tool calls, and guardrail decisions |
 | Step 5 (R4) | `POST` | `/api/v1/incidents/{id}/plans` | Propose recovery ladder plan with safety classifications |
 | Step 5 (R4, R15) | `POST` | `/api/v1/incidents/{id}/approvals` | Approve, edit, reject, or escalate a plan/action |
