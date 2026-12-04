@@ -58,6 +58,7 @@ class RequestObservation:
     is_canary: bool
     mesh_rejected: bool
     latency_ms: float
+    merchant_id: str | None = None
 
 
 @dataclass(frozen=True)

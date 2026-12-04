@@ -31,7 +31,6 @@ async def health(cfg: Annotated[Settings, Depends(get_settings)]) -> dict[str, s
     }
 
 
-@app.get("/ready", tags=["health"])
 @app.get("/health/db", tags=["health"])
 async def health_db(session: SessionDep) -> dict[str, str]:
     result = await session.execute(text("SELECT version();"))

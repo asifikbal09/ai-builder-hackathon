@@ -5,11 +5,13 @@
 ## Completed
 
 ### 0. Initial Project Scaffold
+
 - FastAPI + Async SQLAlchemy + Alembic + pgvector (`cha_bagan_ops` schema) + Next.js + Docker Compose.
 - Pure Hexagonal domain core (`backend/app/domain/models.py`, `backend/app/domain/ports.py`) enforced by `backend/tests/test_architecture.py`.
 - Gemini LLM adapter (`backend/app/integrations/llm/`) and `/health`, `/ready` endpoints.
 
 ### 1A. Core 3NF Database Schema, Pydantic Validation & Alembic Migration
+
 - Created 4 feature modules under `backend/app/modules/` (`catalog`, `incidents`, `remediation`, `ops`) with **17 strictly 3NF tables** and Pydantic v2 validation schemas:
   - `catalog`: `services`, `mesh_objects`, `slo_configs`, `slo_burn_tiers`, `change_events`
   - `incidents`: `incidents`, `incident_attributions`, `attribution_evidence`, `incident_blast_radius`
@@ -18,6 +20,7 @@
 - Registered all models in `backend/app/db/all_models.py` and applied Alembic migration `d52456ca0954_initial_3nf_core_schema.py` against Postgres.
 
 ### 1B. Domain State Machine, AuditStore, Seed Data & Foundation APIs
+
 - **Section 9 State Machine** (`backend/app/domain/lifecycle.py`): pure Python, invalid transitions impossible by construction, enforces verified-only closure and required reasons on return/reopen paths.
 - **Section 12 Error Handlers** (`backend/app/core/exceptions/errors.py`, `handlers.py`): distinct 409 conflict codes (`APPROVAL_REQUIRED`, `RECENT_HUMAN_CHANGE`, `INVALID_STATE_TRANSITION`, `CLOSURE_REQUIRES_VERIFICATION`) and normalized 422 validation shape.
 - **Postgres `AuditStore` Adapter** (`backend/app/modules/ops/audit_store.py`): append-only `history_events` persistence + chronological reader.
@@ -29,6 +32,7 @@
 ## Next Target
 
 ### Step 2 — R1 & R8: Observe (SLI, Exclusions & Multi-Window Burn Rate) + Fixture Adapters
+
 1. **Fixture Adapters + Anti-Corruption Layer** (`backend/app/integrations/telemetry/fixture.py`) for `MetricsQuery`, `LogQuery`, `TraceQuery`, `ChangeEvent` (supports compact columnar `request_observations` + `metric_series`).
 2. **Configurable Strategy + Specification Exclusions** (canary, mesh rate-limit `429`/`RL`, retries) computed over **both** request observations and metric series, showing per-exclusion counts and counterfactual SLI.
 3. **4-Tier Multi-Window Burn Rate Engine** (`14.4×`, `6×`, `3×`, `1×`), 72h 1-min counters, counter resets, scrape-gap no-data alert, latency SLI, per-merchant SLI, low-traffic guard, Occurrences vs Timeslices, OpenSLO/Prometheus-rule export.
@@ -37,9 +41,10 @@
 ---
 
 ## Upcoming Roadmap
-- **Step 3 (R2, R3, R9, R10):** Correlate, Attribute & Blast Radius — Evidence joins, `response_flags × reporter` classification, 4 change sources, mechanism ranking, abstention, severity. *(Scenarios A, D, E, I, J, K, L, O, P)*
-- **Step 4 (R15 & R16):** Bounded Agent Loop & Code Guardrails — Allowlisted tools, trajectory replay, `L0`–`L3` + kill switch, prompt-injection/output/budget guardrails, LLM + Rules + Fault adapters. *(Scenarios Q, R)*
-- **Step 5 (R4, R5, R6, R11, R12):** Safety Chain (Chain of Responsibility), GitOps Saga + Outbox, Separate `cause_removed` vs `symptom_resolved`, human closure. *(Scenarios F, G, H, M)*
+
+- **Step 3 (R2, R3, R9, R10):** Correlate, Attribute & Blast Radius — Evidence joins, `response_flags × reporter` classification, 4 change sources, mechanism ranking, abstention, severity. _(Scenarios A, D, E, I, J, K, L, O, P)_
+- **Step 4 (R15 & R16):** Bounded Agent Loop & Code Guardrails — Allowlisted tools, trajectory replay, `L0`–`L3` + kill switch, prompt-injection/output/budget guardrails, LLM + Rules + Fault adapters. _(Scenarios Q, R)_
+- **Step 5 (R4, R5, R6, R11, R12):** Safety Chain (Chain of Responsibility), GitOps Saga + Outbox, Separate `cause_removed` vs `symptom_resolved`, human closure. _(Scenarios F, G, H, M)_
 - **Step 6 (R14):** Learn — Calibration metrics, PIR generator, operator correction reuse.
 - **Step 7 (R7, R13, R17):** Live OTel Collector + Prometheus/Loki/Tempo + Live port swap, Platform self-observability + 3 alerts, HA API (2+ instances behind local LB) + separate worker.
 - **Step 8:** Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 diagram.
