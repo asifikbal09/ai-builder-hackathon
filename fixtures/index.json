@@ -1,0 +1,39 @@
+{
+  "scenarios": [
+    {
+      "id": "A",
+      "title": "Connection pool collapsed",
+      "file": "scenario-A.compact.json",
+      "request_observations": 30000,
+      "metric_series": 4
+    },
+    {
+      "id": "B",
+      "title": "Canary is failing",
+      "file": "scenario-B.compact.json",
+      "request_observations": 30000,
+      "metric_series": 6
+    },
+    {
+      "id": "C",
+      "title": "Mesh is shedding",
+      "file": "scenario-C.compact.json",
+      "request_observations": 30000,
+      "metric_series": 4
+    },
+    {
+      "id": "D",
+      "title": "Retries amplified it",
+      "file": "scenario-D.compact.json",
+      "request_observations": 32400,
+      "metric_series": 4
+    },
+    {
+      "id": "N",
+      "title": "Gray failure",
+      "file": "advanced/scenario-N.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    }
+  ]
+}

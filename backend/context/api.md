@@ -210,12 +210,51 @@ Enables or disables the global kill switch (R15).
 
 ---
 
-## Planned Endpoints (Steps 2–6)
+### 4. Observe — SLI, Exclusions, Multi-Window Burn Rate & Rule Export (Step 2 — R1, R8)
+
+#### `GET /api/v1/observations`
+Evaluates a fixture scenario against the service's live Postgres `SloConfig`, returning availability SLI over **both** `request_observations` and `metric_series`, per-rule exclusion counts and counterfactual SLIs, latency p99 per-route SLI, per-merchant SLI, and 4-tier multi-window burn rate.
+
+- **Query Parameters:**
+  - `scenario_id` *(required)* — e.g. `A`, `B`, `C`, `D`, `N`
+  - `service_id` *(optional, default `payments-api`)*
+  - `window_assumption` *(optional, default `observed_only`)* — `observed_only` | `clean_prior` (Errata #5)
+  - `prefer_corrected` *(optional, default `false`)* — prefer `fixtures/corrected/` when present
+  - `include_raw` *(optional, default `false`)* — include capped raw telemetry samples
+  - `limit` *(optional, default `50`, `0..500`)* — max raw items per signal when `include_raw=true`
+- **Response `200 OK`:** JSON containing `slo_applied`, `sli_from_requests`, `sli_from_metrics`, `latency_sli`, `per_merchant_sli`, `burn_rate`, `telemetry_counts` (and `raw` when requested).
+- **Errors:** `404 NOT_FOUND` if `service_id` has no SLO config or `scenario_id` fixture is not found (never silently substituted).
+
+#### `POST /api/v1/scenarios/{scenario_id}/evaluate`
+Replays either a file-backed scenario from `FIXTURES_DIR` or an inline `fixture` JSON payload through the Observe pipeline using live Postgres `SloConfig`.
+
+- **Path Parameter:** `scenario_id`
+- **Request Body (all fields optional):**
+```json
+{
+  "service_id": "payments-api",
+  "window_assumption": "observed_only",
+  "prefer_corrected": false,
+  "include_raw": false,
+  "raw_limit": 50,
+  "fixture": null
+}
+```
+- **Response `200 OK`:** Same structured Observe evaluation payload as `GET /api/v1/observations`.
+
+#### `GET /api/v1/slo/{service_id}/export`
+Exports the service's live Postgres `SloConfig` and 4-tier burn ladder as OpenSLO v1 or Prometheus alerting rules (R8).
+
+- **Path Parameter:** `service_id` (e.g. `payments-api`)
+- **Query Parameter:** `format` — `openslo` *(default)* | `prometheus`
+- **Response `200 OK`:** OpenSLO v1 spec object or Prometheus `groups` alerting rules object (including the scrape-gap `absent()` alert).
+
+---
+
+## Planned Endpoints (Steps 3–6)
 
 | Step | Method | Path | Purpose |
 |---|---|---|---|
-| Step 2 (R1, R8) | `GET` | `/api/v1/observations` | Query request observations, metric series, logs, spans & computed SLI/burn rate with exclusions |
-| Step 2 (R1, R8) | `POST` | `/api/v1/scenarios/{scenario_id}/evaluate` | Replay a fixture scenario through Observe (and later full pipeline) |
 | Step 3 (R2, R3) | `GET` | `/api/v1/incidents` | List incidents with filters (`severity`, `status`, `service_id`) |
 | Step 3 (R2, R3) | `GET` | `/api/v1/incidents/{id}` | Full incident view: SLI, attributions + evidence, blast radius, plans, history |
 | Step 3 (R2) | `POST` | `/api/v1/incidents/{id}/attribution` | Confirm, correct, or decline attribution (`NEEDS_REVIEW`) |

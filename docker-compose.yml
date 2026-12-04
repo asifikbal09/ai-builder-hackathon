@@ -35,10 +35,12 @@ services:
       DB_NAME: ${DB_NAME:-cha_bagan_ops}
       DB_SCHEMA: ${DB_SCHEMA:-cha_bagan_ops}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      FIXTURES_DIR: /app/fixtures
     volumes:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
       - ./backend/alembic.ini:/app/alembic.ini
+      - ./fixtures:/app/fixtures:ro
     depends_on:
       db:
         condition: service_healthy

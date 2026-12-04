@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     TELEMETRY_ADAPTER: str = "fixture"
     REASONING_ADAPTER: str = "gemini"
     REMEDIATION_ADAPTER: str = "simulated"
+    FIXTURES_DIR: str = "../fixtures"
 
     GEMINI_API_KEY: SecretStr = SecretStr(secret_value="your_gemini_api_key_here")
     GEMINI_MODEL: str = "gemini-2.5-flash"

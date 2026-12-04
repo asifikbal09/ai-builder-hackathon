@@ -27,22 +27,28 @@
 - **Idempotent Kolapata Pay Seed Script** (`backend/scripts/seed_catalog.py`): seeds all 8 Section 3 services, 8 control-plane mesh objects, 5 edge-path SLO configs with 4 burn tiers (`14.4×`, `6×`, `3×`, `1×`), and `global_kill_switch`.
 - **Foundation API Endpoints** (`backend/app/api/v1/router.py`): `GET /api/v1/services`, `GET /api/v1/slo`, `PATCH /api/v1/slo/{service_id}`, `GET /api/v1/revisions`, `GET /api/v1/history/{entity_id}`, `GET/PUT /api/v1/controls/kill-switch`.
 
+### 2. R1 & R8: Observe (SLI, Exclusions & Multi-Window Burn Rate) + Fixture Adapters
+
+- **Telemetry Fixture Adapters + Anti-Corruption Layer** (`backend/app/integrations/telemetry/fixture.py`): implements `MetricsQuery`, `LogQuery`, `TraceQuery`, `ChangeEvent` for compact columnar and verbose fixtures, UTC normalization, and OTel/Envoy label/attribute normalization.
+- **Pure-Domain SLI & Strategy/Specification Exclusions** (`backend/app/domain/observe.py`): configurable canary, mesh rate-limit (`429`/`RL`), and retry exclusions over both `request_observations` and `metric_series` with per-rule explanations, counterfactual SLIs, canary/shed rates, retry/load amplification, latency p99 per-route SLI, per-merchant SLI, and low-traffic guard.
+- **4-Tier Multi-Window Burn Rate Engine** (`backend/app/domain/burn_rate.py`): `14.4×`/`6×`/`3×`/`1×` ANDed windows + single-window comparison, `observed_only` vs `clean_prior` (Errata #5), 72h 1-min counters, counter resets, scrape-gap no-data alert, Occurrences vs Timeslices, OpenSLO v1 & Prometheus rule export.
+- **Observe API Endpoints** (`backend/app/modules/observe/`): `GET /api/v1/observations`, `POST /api/v1/scenarios/{scenario_id}/evaluate`, `GET /api/v1/slo/{service_id}/export` wired to live Postgres `SloConfig`.
+
 ---
 
 ## Next Target
 
-### Step 2 — R1 & R8: Observe (SLI, Exclusions & Multi-Window Burn Rate) + Fixture Adapters
+### Step 3 — R2, R3, R9, R10: Correlate, Attribute & Blast Radius
 
-1. **Fixture Adapters + Anti-Corruption Layer** (`backend/app/integrations/telemetry/fixture.py`) for `MetricsQuery`, `LogQuery`, `TraceQuery`, `ChangeEvent` (supports compact columnar `request_observations` + `metric_series`).
-2. **Configurable Strategy + Specification Exclusions** (canary, mesh rate-limit `429`/`RL`, retries) computed over **both** request observations and metric series, showing per-exclusion counts and counterfactual SLI.
-3. **4-Tier Multi-Window Burn Rate Engine** (`14.4×`, `6×`, `3×`, `1×`), 72h 1-min counters, counter resets, scrape-gap no-data alert, latency SLI, per-merchant SLI, low-traffic guard, Occurrences vs Timeslices, OpenSLO/Prometheus-rule export.
-4. Verify against **Scenarios A, B, C, D, N**.
+1. Evidence joins (`trace_id`, `x-request-id`, exemplars, normalized labels) with explicit gap reporting and orphan `CLIENT` span handling.
+2. `response_flags × reporter` failure-mode classification (`UO`, `UH`, `UT`, `UC`, `RL`, `URX`, genuine upstream 503).
+3. Multi-source change ingestion (Git, GitOps, K8s audit, feature flags), mechanism-based candidate ranking, abstention (`NEEDS_REVIEW`), blast radius & severity.
+4. Verify against **Scenarios A, D, E, I, J, K, L, O, P**.
 
 ---
 
 ## Upcoming Roadmap
 
-- **Step 3 (R2, R3, R9, R10):** Correlate, Attribute & Blast Radius — Evidence joins, `response_flags × reporter` classification, 4 change sources, mechanism ranking, abstention, severity. _(Scenarios A, D, E, I, J, K, L, O, P)_
 - **Step 4 (R15 & R16):** Bounded Agent Loop & Code Guardrails — Allowlisted tools, trajectory replay, `L0`–`L3` + kill switch, prompt-injection/output/budget guardrails, LLM + Rules + Fault adapters. _(Scenarios Q, R)_
 - **Step 5 (R4, R5, R6, R11, R12):** Safety Chain (Chain of Responsibility), GitOps Saga + Outbox, Separate `cause_removed` vs `symptom_resolved`, human closure. _(Scenarios F, G, H, M)_
 - **Step 6 (R14):** Learn — Calibration metrics, PIR generator, operator correction reuse.
