@@ -12,7 +12,9 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions.errors import NotFoundError
 from app.db.session import SessionDep
 from app.domain.burn_rate import WindowAssumption
+from app.integrations.reasoning.adapters import FaultMode
 from app.integrations.telemetry.fixture import FixtureTelemetryAdapter
+from app.modules.incidents.agent_service import list_incident_trajectory, run_incident_agent
 from app.modules.incidents.schemas import AttributionDecisionRequest, IncidentPatch, IncidentRead
 from app.modules.incidents.service import (
     analyze_and_persist_incident,
@@ -21,6 +23,7 @@ from app.modules.incidents.service import (
     list_incidents,
     patch_incident,
 )
+from app.modules.ops.schemas import AgentTrajectoryRead
 
 router = APIRouter(tags=["incidents"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -104,3 +107,47 @@ async def decide_attribution(
 ) -> IncidentRead:
     row = await decide_incident_attribution(session, incident_id, body)
     return IncidentRead.model_validate(row)
+
+
+class AgentRunRequest(BaseModel):
+    scenario_id: str | None = Field(default=None, max_length=64)
+    reasoning_adapter: str | None = Field(default=None, max_length=32)
+    fault_mode: FaultMode = "malformed_json"
+    approval_granted: bool = False
+    max_steps: int = Field(default=6, ge=1, le=20)
+    max_tokens: int = Field(default=8_000, ge=1, le=100_000)
+    max_duration_ms: int = Field(default=15_000, ge=100, le=120_000)
+    actor: str = Field(default="cha-bagan-agent", min_length=1, max_length=128)
+
+
+@router.post("/incidents/{incident_id}/agent/run")
+async def run_agent_for_incident(
+    incident_id: str,
+    body: AgentRunRequest,
+    settings: SettingsDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    """Run the bounded, guardrailed agent loop for an incident and persist its trajectory."""
+    return await run_incident_agent(
+        session,
+        settings,
+        incident_id=incident_id,
+        scenario_id=body.scenario_id,
+        reasoning_override=body.reasoning_adapter,
+        fault_mode=body.fault_mode,
+        approval_granted=body.approval_granted,
+        max_steps=body.max_steps,
+        max_tokens=body.max_tokens,
+        max_duration_ms=body.max_duration_ms,
+        actor=body.actor,
+    )
+
+
+@router.get("/incidents/{incident_id}/trajectory", response_model=list[AgentTrajectoryRead])
+async def get_incident_trajectory(
+    incident_id: str,
+    session: SessionDep,
+) -> list[AgentTrajectoryRead]:
+    """Replay recorded agent trajectory steps, tool calls, and guardrail decisions."""
+    rows = await list_incident_trajectory(session, incident_id)
+    return [AgentTrajectoryRead.model_validate(r) for r in rows]

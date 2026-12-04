@@ -301,11 +301,37 @@ Allows an operator to `confirm`, `decline` (moves incident to `NEEDS_REVIEW`), o
 
 ---
 
-## Planned Endpoints (Steps 4–6)
+### 6. Bounded Agent Loop & Trajectory Replay (Step 4 — R15, R16)
+
+#### `POST /api/v1/incidents/{incident_id}/agent/run`
+Runs the bounded, code-guardrailed agent loop for a persisted incident using the configured swappable `Reasoning` adapter (`gemini` | `rules` | `fault`), enforcing tool allowlists, `AutonomyLevel` (`L0`–`L3`), live `global_kill_switch`, prompt-injection scanning, output-schema & evidence-grounding validation, and step/token/duration budgets. Persists every step into `agent_trajectories` and appends an `AuditStore` summary event.
+
+- **Request Body (all fields optional):**
+```json
+{
+  "scenario_id": "Q",
+  "reasoning_adapter": "rules",
+  "fault_mode": "malformed_json",
+  "approval_granted": false,
+  "max_steps": 6,
+  "max_tokens": 8000,
+  "max_duration_ms": 15000,
+  "actor": "cha-bagan-agent"
+}
+```
+- **Response `200 OK`:** `{ "result": AgentRunResult, "trajectory_steps_recorded": int }`
+
+#### `GET /api/v1/incidents/{incident_id}/trajectory`
+Replays all persisted `AgentTrajectory` steps, tool calls, and guardrail decisions (`allow`, `flag_injection`, `reject_output`, `budget_breach`, `policy_deny`) for an incident in chronological `step_number` order.
+
+- **Response `200 OK`:** `list[AgentTrajectoryRead]`
+
+---
+
+## Planned Endpoints (Steps 5–6)
 
 | Step | Method | Path | Purpose |
 |---|---|---|---|
-| Step 4 (R15, R16) | `GET` | `/api/v1/incidents/{id}/trajectory` | Replay bounded agent steps, tool calls, and guardrail decisions |
 | Step 5 (R4) | `POST` | `/api/v1/incidents/{id}/plans` | Propose recovery ladder plan with safety classifications |
 | Step 5 (R4, R15) | `POST` | `/api/v1/incidents/{id}/approvals` | Approve, edit, reject, or escalate a plan/action |
 | Step 5 (R5, R11) | `POST` | `/api/v1/incidents/{id}/actions` | Execute approved action (idempotent replay returns `200` + `action_replayed`) |

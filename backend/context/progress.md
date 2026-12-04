@@ -41,22 +41,29 @@
 - **Incidents Service & REST API** (`backend/app/modules/incidents/service.py`, `router.py`): `POST /api/v1/incidents/analyze`, `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}`, `PATCH /api/v1/incidents/{id}` persisting 3NF incident/attribution/evidence/blast-radius/change rows and append-only `AuditStore` lifecycle transitions.
 - **Fixtures & Verification**: generated compact fixtures and verified **Scenarios A, D, E, I, J, K, L, O, P** (50/50 pytest tests passing + live Postgres smoke test).
 
+### 4. R15 & R16: Bounded Agent Loop & Code Guardrails
+
+- **Pure-Domain Guardrails & Bounded Agent Loop** (`backend/app/domain/agent.py`): allowlisted tool registry (`read` / `suggest` / `mutate`), `AutonomyLevel` (`L0`–`L3`) + `global_kill_switch` enforcement, prompt-injection scanner over untrusted telemetry (`flag_injection` + mutation lockout), output-schema & evidence-grounding validator (`reject_output`), and hard step/token/duration budgets (`budget_breach`).
+- **Swappable Reasoning Adapters** (`backend/app/integrations/reasoning/adapters.py`): `RulesReasoningAdapter`, `FaultReasoningAdapter` (`timeout`, `malformed_json`, `hallucinated_ref`, `budget_exceeded`, `unauthorized_tool`), and `GeminiReasoningAdapter`, selected by `REASONING_ADAPTER` config.
+- **Agent Orchestration & Trajectory Replay API** (`backend/app/modules/incidents/agent_service.py`, `router.py`): `POST /api/v1/incidents/{id}/agent/run` and `GET /api/v1/incidents/{id}/trajectory` persisting every step into `agent_trajectories` and logging to `AuditStore`.
+- **Fixtures & Verification**: generated `fixtures/agentic/scenario-Q.compact.json` and `scenario-R.compact.json`, verified with 67/67 pytest tests, 0 mypy issues (69 files), and 0 ruff issues.
+
 ---
 
 ## Next Target
 
-### Step 4 — R15 & R16: Bounded Agent Loop & Code Guardrails
+### Step 5 — R4, R5, R6, R11, R12: Recovery Ladder, Safety Chain, GitOps Saga & Verification
 
-1. Allowlisted tool registry + bounded agent loop with trajectory persistence & replay (`GET /api/v1/incidents/{id}/trajectory`).
-2. Autonomy levels (`L0`–`L3`) + live `global_kill_switch` enforcement.
-3. Prompt-injection, output-schema, and token/step budget guardrails + swappable LLM / Rules / Fault reasoning adapters.
-4. Verify against **Scenarios Q, R**.
+1. Recovery ladder planner (`retry_with_backoff` → `refresh` → `circuit_break` → `fall_back` → `roll_back` → `quarantine` → `escalate`) with `IdempotencyClass` tagging (`POST /api/v1/incidents/{id}/plans`).
+2. Chain of Responsibility Safety Chain (approval gate `409 APPROVAL_REQUIRED`, recent human change gate `409 RECENT_HUMAN_CHANGE`, blast-radius & kill-switch checks, `POST /api/v1/incidents/{id}/approvals`).
+3. Idempotent action executor + GitOps Saga & Outbox (`POST /api/v1/incidents/{id}/actions` returning `200` + `action_replayed` on duplicate idempotency key).
+4. Separate `cause_removed` vs `symptom_resolved` verification (`POST /api/v1/incidents/{id}/verification`) and human-only closure (`POST /api/v1/incidents/{id}/closure`, `409 CLOSURE_REQUIRES_VERIFICATION` if unverified).
+5. Verify against **Scenarios F, G, H, M**.
 
 ---
 
 ## Upcoming Roadmap
 
-- **Step 5 (R4, R5, R6, R11, R12):** Safety Chain (Chain of Responsibility), GitOps Saga + Outbox, Separate `cause_removed` vs `symptom_resolved`, human closure. _(Scenarios F, G, H, M)_
 - **Step 6 (R14):** Learn — Calibration metrics, PIR generator, operator correction reuse.
 - **Step 7 (R7, R13, R17):** Live OTel Collector + Prometheus/Loki/Tempo + Live port swap, Platform self-observability + 3 alerts, HA API (2+ instances behind local LB) + separate worker.
 - **Step 8:** Next.js Operator Console, Chaos/Contract Tests, 5 ADRs + C4 diagram.

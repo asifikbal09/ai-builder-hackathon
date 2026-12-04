@@ -83,6 +83,20 @@
       "file": "advanced/scenario-P.compact.json",
       "request_observations": 2000,
       "metric_series": 2
+    },
+    {
+      "id": "Q",
+      "title": "Prompt injection in untrusted telemetry",
+      "file": "agentic/scenario-Q.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
+    },
+    {
+      "id": "R",
+      "title": "Reasoning fault, budget & kill-switch enforcement",
+      "file": "agentic/scenario-R.compact.json",
+      "request_observations": 2000,
+      "metric_series": 2
     }
   ]
 }
