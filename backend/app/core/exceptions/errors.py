@@ -40,6 +40,30 @@ class ConflictError(AppError):
         super().__init__(code=code, message=message, detail=detail, status_code=409)
 
 
+class ApprovalRequiredError(ConflictError):
+    def __init__(self, approver_role: str, current_status: str) -> None:
+        super().__init__(
+            code="APPROVAL_REQUIRED",
+            message="Action requires human approval that has not been granted.",
+            detail=(
+                f"Required approver role: {approver_role}. "
+                f"Incident remains in {current_status}."
+            ),
+        )
+
+
+class RecentHumanChangeError(ConflictError):
+    def __init__(self, author: str, changed_at: str, current_status: str) -> None:
+        super().__init__(
+            code="RECENT_HUMAN_CHANGE",
+            message="Target was changed by a human too recently for automatic action.",
+            detail=(
+                f"Changed by {author} at {changed_at}. "
+                f"Incident remains in {current_status}; request human review instead."
+            ),
+        )
+
+
 class LLMUnavailableError(AppError):
     def __init__(self, detail: str = "AI service unavailable; preserved for manual review.") -> None:
         super().__init__(
