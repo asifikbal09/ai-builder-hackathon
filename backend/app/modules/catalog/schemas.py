@@ -60,6 +60,13 @@ class SloConfigCreate(BaseModel):
     low_traffic_min_requests: int = Field(default=100, ge=0)
     burn_tiers: list[SloBurnTierSchema] = Field(min_length=1, max_length=4)
 
+    @model_validator(mode="after")
+    def validate_unique_tiers(self) -> "SloConfigCreate":
+        tiers = [t.tier for t in self.burn_tiers]
+        if len(tiers) != len(set(tiers)):
+            raise ValueError("burn_tiers must not contain duplicate tier numbers")
+        return self
+
 
 class SloConfigUpdate(BaseModel):
     objective: Decimal | None = Field(default=None, gt=Decimal(0), lt=Decimal(1))
@@ -71,6 +78,14 @@ class SloConfigUpdate(BaseModel):
     budgeting_method: Literal["occurrences", "timeslices"] | None = None
     low_traffic_min_requests: int | None = Field(default=None, ge=0)
     burn_tiers: list[SloBurnTierSchema] | None = Field(default=None, min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def validate_unique_tiers(self) -> "SloConfigUpdate":
+        if self.burn_tiers is not None:
+            tiers = [t.tier for t in self.burn_tiers]
+            if len(tiers) != len(set(tiers)):
+                raise ValueError("burn_tiers must not contain duplicate tier numbers")
+        return self
 
 
 class SloConfigRead(BaseModel):
