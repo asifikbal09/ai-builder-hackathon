@@ -4,9 +4,18 @@ import { useEffect, useState } from "react";
 import { IncidentWorkbench } from "@/components/IncidentWorkbench";
 import { LearnTab, PlatformHealthTab } from "@/components/LearnAndOpsTabs";
 import { ObserveTab } from "@/components/ObserveTab";
+import { TokenUsageTab } from "@/components/TokenUsageTab";
 import { DEMO_ROLES, RoleProfile, apiFetch } from "@/lib/api";
 
-type TabId = "workbench" | "observe" | "learn" | "health";
+type TabId = "workbench" | "observe" | "learn" | "health" | "tokens";
+
+interface TokenUsageSummary {
+  model: string;
+  total_tokens: number;
+  total_llm_calls: number;
+  avg_tokens_per_call: number;
+  estimated_cost_usd: number;
+}
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("workbench");
@@ -14,24 +23,40 @@ export default function HomePage() {
   const [killSwitch, setKillSwitch] = useState<boolean>(false);
   const [instanceId, setInstanceId] = useState<string | null>(null);
   const [anyAlertFiring, setAnyAlertFiring] = useState<boolean>(false);
+  const [tokenUsage, setTokenUsage] = useState<TokenUsageSummary | null>(null);
+
+  async function refreshTokenUsage() {
+    try {
+      const res = await apiFetch<TokenUsageSummary>("/api/v1/ops/token-usage");
+      setTokenUsage(res.data);
+    } catch {
+      // Non-critical telemetry poll.
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       apiFetch<{ is_enabled: boolean }>("/api/v1/controls/kill-switch"),
       apiFetch<{ instance_id: string; any_firing: boolean }>("/api/v1/ops/self-alerts"),
+      apiFetch<TokenUsageSummary>("/api/v1/ops/token-usage"),
     ])
-      .then(([ksRes, alertRes]) => {
+      .then(([ksRes, alertRes, tokRes]) => {
         if (cancelled) return;
         setKillSwitch(ksRes.data.is_enabled);
         setInstanceId(ksRes.instanceId || alertRes.data.instance_id);
         setAnyAlertFiring(alertRes.data.any_firing);
+        setTokenUsage(tokRes.data);
       })
       .catch(() => {
         // Keep console usable even if API is momentarily restarting.
       });
+    const timer = window.setInterval(() => {
+      if (!cancelled) void refreshTokenUsage();
+    }, 8000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -92,6 +117,21 @@ export default function HomePage() {
               </select>
             </div>
 
+            {/* Live LLM Token & Cost Tracker Pill */}
+            {tokenUsage && (
+              <button
+                onClick={() => {
+                  setActiveTab("tokens");
+                  void refreshTokenUsage();
+                }}
+                title={`Model: ${tokenUsage.model} · Avg ${tokenUsage.avg_tokens_per_call} tok/call · Open Token Telemetry`}
+                className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+              >
+                LLM: {tokenUsage.total_tokens.toLocaleString()} tok · $
+                {tokenUsage.estimated_cost_usd.toFixed(4)} ({tokenUsage.total_llm_calls} calls)
+              </button>
+            )}
+
             {/* Platform Self-Alert Status Pill */}
             <button
               onClick={() => setActiveTab("health")}
@@ -126,6 +166,7 @@ export default function HomePage() {
               ["observe", "2. Observe & SLO Config"],
               ["learn", "3. Learn & Calibration"],
               ["health", "4. Platform Health & Outbox"],
+              ["tokens", "5. LLM Tokens & Cost"],
             ] as [TabId, string][]
           ).map(([id, label]) => (
             <button
@@ -159,6 +200,7 @@ export default function HomePage() {
         {activeTab === "observe" && <ObserveTab onInstanceSeen={setInstanceId} />}
         {activeTab === "learn" && <LearnTab />}
         {activeTab === "health" && <PlatformHealthTab />}
+        {activeTab === "tokens" && <TokenUsageTab />}
       </main>
     </div>
   );

@@ -114,3 +114,55 @@ async def get_platform_self_alerts(
         "any_firing": any(a["firing"] for a in alerts),
         "alerts": alerts,
     }
+
+
+@router.get("/ops/token-usage")
+async def get_llm_token_usage(
+    session: SessionDep,
+    cfg: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """Aggregate live LLM token usage and estimated cost across all recorded agent trajectories."""
+    agg_stmt = select(
+        func.coalesce(func.sum(AgentTrajectory.tokens_used), 0),
+        func.count(AgentTrajectory.id),
+        func.count(func.distinct(AgentTrajectory.incident_id)),
+        func.coalesce(func.sum(AgentTrajectory.duration_ms), 0),
+    ).where(AgentTrajectory.tokens_used > 0)
+    total_tokens, llm_calls, incidents_count, total_duration_ms = (
+        await session.execute(agg_stmt)
+    ).one()
+
+    total_tokens_int = int(total_tokens or 0)
+    llm_calls_int = int(llm_calls or 0)
+    incidents_int = int(incidents_count or 0)
+    # Blended Gemini 2.5 Flash estimate (~$0.50 per 1M tokens) for operator cost visibility.
+    estimated_cost_usd = round((total_tokens_int / 1_000_000) * 0.50, 6)
+
+    per_inc_stmt = (
+        select(
+            AgentTrajectory.incident_id,
+            func.coalesce(func.sum(AgentTrajectory.tokens_used), 0).label("tokens"),
+            func.count(AgentTrajectory.id).label("calls"),
+        )
+        .where(AgentTrajectory.tokens_used > 0)
+        .group_by(AgentTrajectory.incident_id)
+        .order_by(func.sum(AgentTrajectory.tokens_used).desc())
+        .limit(10)
+    )
+    by_incident = [
+        {"incident_id": row[0], "tokens_used": int(row[1]), "llm_calls": int(row[2])}
+        for row in (await session.execute(per_inc_stmt)).all()
+    ]
+
+    return {
+        "model": cfg.GEMINI_MODEL,
+        "reasoning_adapter": cfg.REASONING_ADAPTER,
+        "total_tokens": total_tokens_int,
+        "total_llm_calls": llm_calls_int,
+        "incidents_analyzed": incidents_int,
+        "avg_tokens_per_call": round(total_tokens_int / llm_calls_int, 1) if llm_calls_int else 0.0,
+        "total_duration_ms": int(total_duration_ms or 0),
+        "budget_per_run": 8000,
+        "estimated_cost_usd": estimated_cost_usd,
+        "by_incident": by_incident,
+    }

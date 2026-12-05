@@ -39,7 +39,7 @@ class GeminiProvider:
         self.client = genai.Client(api_key=api_key)
         self.model = model
 
-    async def chat(self, system: str, messages: list[ChatMessage]) -> str:
+    async def chat_with_usage(self, system: str, messages: list[ChatMessage]) -> tuple[str, int]:
         try:
             response = await self.client.aio.models.generate_content(
                 model=self.model,
@@ -50,7 +50,17 @@ class GeminiProvider:
             logger.warning("Gemini API error: %s", exc)
             raise LLMUnavailableError(str(exc)) from exc
 
-        return response.text or ""
+        usage = getattr(response, "usage_metadata", None)
+        total_tokens = int(getattr(usage, "total_token_count", 0) or 0) if usage is not None else 0
+        if total_tokens <= 0 and usage is not None:
+            prompt_t = int(getattr(usage, "prompt_token_count", 0) or 0)
+            cand_t = int(getattr(usage, "candidates_token_count", 0) or 0)
+            total_tokens = prompt_t + cand_t
+        return response.text or "", total_tokens
+
+    async def chat(self, system: str, messages: list[ChatMessage]) -> str:
+        text, _ = await self.chat_with_usage(system=system, messages=messages)
+        return text
 
     async def chat_with_tools(
         self,

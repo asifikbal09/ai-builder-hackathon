@@ -280,3 +280,20 @@ def test_reasoning_circuit_breaker_persists_across_adapter_builds() -> None:
     a1 = build_reasoning_adapter(s)
     a2 = build_reasoning_adapter(s)
     assert a1 is a2
+
+
+@pytest.mark.asyncio
+async def test_gemini_reasoning_adapter_captures_real_usage_tokens() -> None:
+    from app.integrations.reasoning.adapters import GeminiReasoningAdapter
+
+    class _FakeGeminiProvider:
+        async def chat_with_usage(self, system: str, messages: list[Any]) -> tuple[str, int]:
+            del system, messages
+            return (
+                '{"summary":"ok","recommended_action":"needs_review","uncertainty_band":"low","evidence_refs":[]}',
+                342,
+            )
+
+    adapter = GeminiReasoningAdapter(_FakeGeminiProvider())  # type: ignore[arg-type]
+    out = await adapter.analyze("sys", "{}")
+    assert out["tokens_used"] == 342

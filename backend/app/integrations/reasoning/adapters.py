@@ -144,10 +144,17 @@ class GeminiReasoningAdapter:
         self._provider = provider
 
     async def analyze(self, system: str, prompt: str) -> dict[str, Any]:
-        text = await self._provider.chat(
-            system=system,
-            messages=[ChatMessage(role="user", content=prompt)],
-        )
+        if hasattr(self._provider, "chat_with_usage"):
+            text, total_tokens = await self._provider.chat_with_usage(
+                system=system,
+                messages=[ChatMessage(role="user", content=prompt)],
+            )
+        else:
+            text = await self._provider.chat(
+                system=system,
+                messages=[ChatMessage(role="user", content=prompt)],
+            )
+            total_tokens = 0
         cleaned = text.strip()
         if cleaned.startswith("```"):
             lines = [ln for ln in cleaned.splitlines() if not ln.strip().startswith("```")]
@@ -155,6 +162,8 @@ class GeminiReasoningAdapter:
         parsed = json.loads(cleaned)
         if not isinstance(parsed, dict):
             raise TypeError("Gemini reply was not a JSON object")
+        if total_tokens > 0:
+            parsed["tokens_used"] = total_tokens
         return parsed
 
 

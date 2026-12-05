@@ -709,8 +709,26 @@ export function IncidentWorkbench({
                   </div>
                 </div>
 
-                {trajectory.length > 0 && (
+                {trajectory.length > 0 && (() => {
+                  const incTokens = trajectory.reduce((sum, s) => sum + (s.tokens_used || 0), 0);
+                  const budgetPct = Math.min(100, Math.round((incTokens / 8000) * 100));
+                  const incCost = ((incTokens / 1_000_000) * 0.5).toFixed(5);
+                  return (
                   <div className="space-y-1.5">
+                    <div className="rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-indigo-900">
+                        <span className="font-semibold">
+                          Incident LLM Tokens: {incTokens.toLocaleString()} / 8,000 ({budgetPct}%)
+                        </span>
+                        <span className="text-indigo-700">Est. Cost: ${incCost}</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-indigo-100">
+                        <div
+                          className="h-full rounded-full bg-indigo-600 transition-all"
+                          style={{ width: `${budgetPct}%` }}
+                        />
+                      </div>
+                    </div>
                     {trajectory.map((step) => (
                       <div
                         key={step.id}
@@ -721,6 +739,11 @@ export function IncidentWorkbench({
                             Step {step.step_number} [{step.agent_role}]
                           </span>{" "}
                           <span className="text-slate-700">{step.reasoning_summary}</span>
+                          {step.tokens_used > 0 && (
+                            <span className="ml-2 rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-800">
+                              {step.tokens_used} tok
+                            </span>
+                          )}
                           {step.tool_name && (
                             <span className="ml-2 font-mono text-[11px] text-indigo-700">
                               tool={step.tool_name}
@@ -742,7 +765,8 @@ export function IncidentWorkbench({
                       </div>
                     ))}
                   </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Card 3: Recovery Ladder, Safety Chain & Idempotent Execution (R4, R5, R11) */}
