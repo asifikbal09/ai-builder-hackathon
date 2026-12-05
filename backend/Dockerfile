@@ -15,7 +15,11 @@ RUN uv sync --frozen --no-install-project --no-dev
 # ------ Stage 2: Runtime image ------
 FROM python:3.12-slim
 
-RUN groupadd --system app && useradd --system --gid app --create-home app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1000 app \
+    && useradd --uid 1000 --gid 1000 --create-home app
 
 WORKDIR /app
 

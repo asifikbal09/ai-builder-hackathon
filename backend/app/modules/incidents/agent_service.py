@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.domain.agent import AgentBudget, AgentRunResult, run_bounded_agent_loop
 from app.domain.models import AutonomyLevel
 from app.integrations.reasoning.adapters import FaultMode, build_reasoning_adapter
+from app.integrations.remediation.adapters import build_remediation_adapter
 from app.integrations.telemetry.fixture import FixtureTelemetryAdapter
 from app.modules.incidents.service import get_incident_or_404
 from app.modules.ops.audit_store import PostgresAuditStore
@@ -101,6 +102,8 @@ async def run_incident_agent(
         settings, override=reasoning_override, fault_mode=fault_mode
     )
 
+    remediation = build_remediation_adapter(settings)
+
     async def _tool_executor(tool_name: str, tool_args: dict[str, Any]) -> dict[str, Any]:
         if tool_name == "propose_remediation_plan":
             return {
@@ -110,11 +113,24 @@ async def run_incident_agent(
                 "target": tool_args.get("target"),
             }
         if tool_name == "execute_remediation":
-            return {
-                "status": "simulated_executed",
+            target = str(tool_args.get("target") or (top_attr.mesh_object_id if top_attr else ""))
+            exec_params = {
+                **tool_args,
                 "incident_id": incident.id,
-                "target": tool_args.get("target"),
             }
+            if top_attr is not None:
+                if top_attr.field is not None:
+                    exec_params.setdefault("field", top_attr.field)
+                if top_attr.previous_value is not None:
+                    exec_params.setdefault("previous_value", top_attr.previous_value)
+                if top_attr.current_value is not None:
+                    exec_params.setdefault("current_value", top_attr.current_value)
+            return await remediation.execute(
+                action=str(tool_args.get("action", "roll_back")),
+                target=target,
+                idempotency_key=f"agent-{incident.id}-{target}",
+                params=exec_params,
+            )
         return {"status": "ok", "tool": tool_name, "args": tool_args}
 
     run_result: AgentRunResult = await run_bounded_agent_loop(

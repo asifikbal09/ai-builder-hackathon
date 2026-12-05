@@ -26,12 +26,14 @@ services:
       DB_SCHEMA: ${DB_SCHEMA:-cha_bagan_ops}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       FIXTURES_DIR: /app/fixtures
+      GITOPS_REPO_DIR: /repo
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
       TEMPO_URL: http://tempo:3200
     volumes:
       - ./backend/app:/app/app
       - ./fixtures:/app/fixtures:ro
+      - .:/repo
     depends_on:
       db:
         condition: service_healthy

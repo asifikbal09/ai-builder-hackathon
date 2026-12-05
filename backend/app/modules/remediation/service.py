@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import get_settings
 from app.core.exceptions.errors import (
     ApprovalRequiredError,
     ConflictError,
@@ -20,12 +21,14 @@ from app.core.exceptions.errors import (
 )
 from app.domain.lifecycle import validate_transition
 from app.domain.models import AutonomyLevel, IdempotencyClass, IncidentStatus, LadderLevel
+from app.domain.ports import Remediation
 from app.domain.remediation import (
     SafetyContext,
     evaluate_recovery_verification,
     propose_recovery_plan,
     run_safety_chain,
 )
+from app.integrations.remediation.adapters import build_remediation_adapter
 from app.modules.catalog.models import ChangeEvent, MeshObject, SloConfig
 from app.modules.incidents.models import Incident
 from app.modules.incidents.service import get_incident_or_404
@@ -257,6 +260,7 @@ async def execute_remediation_action(
     is_direct_patch: bool = False,
     simulate_saga_failure: bool = False,
     now_override: datetime | None = None,
+    remediation_adapter: Remediation | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Execute an action through idempotency cache, Safety Chain, and GitOps Saga + Outbox."""
     now = now_override or datetime.now(UTC)
@@ -381,13 +385,37 @@ async def execute_remediation_action(
         if cur == IncidentStatus.EXECUTING:
             incident.status = validate_transition(cur, IncidentStatus.ESCALATED).new_status.value
     else:
+        adapter = remediation_adapter or build_remediation_adapter(get_settings())
+        exec_params: dict[str, Any] = {
+            **dict(action.params or {}),
+            "incident_id": incident.id,
+            "dry_run": dry_run,
+        }
+        if mesh_obj is not None:
+            git_repo = getattr(mesh_obj, "git_repo", None)
+            git_path = getattr(mesh_obj, "git_path", None)
+            if git_repo:
+                exec_params.setdefault("git_repo", git_repo)
+            if git_path:
+                exec_params.setdefault("git_path", git_path)
+        if top_attr is not None:
+            if top_attr.field is not None:
+                exec_params.setdefault("field", top_attr.field)
+            if top_attr.previous_value is not None:
+                exec_params.setdefault("previous_value", top_attr.previous_value)
+            if top_attr.current_value is not None:
+                exec_params.setdefault("current_value", top_attr.current_value)
+
+        adapter_outcome = await adapter.execute(
+            action=action.ladder_level,
+            target=target,
+            idempotency_key=idempotency_key,
+            params=exec_params,
+        )
         action.execution_state = "executed"
         action.executed_at = now
         action.outcome = {
-            "saga_status": "committed",
-            "mode": "dry_run" if dry_run else "gitops_revert",
-            "target": target,
-            "gitops_pr": f"PR-{uuid.uuid4().hex[:6]}",
+            **adapter_outcome,
             "outbox_event_id": str(outbox_id),
         }
         session.add(

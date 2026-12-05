@@ -907,6 +907,11 @@ export function IncidentWorkbench({
                                 execution_state: string;
                                 action_replayed: boolean;
                                 replay_count: number;
+                                outcome?: {
+                                  branch?: string | null;
+                                  commit_sha?: string | null;
+                                  mode?: string;
+                                };
                               }>(`/api/v1/incidents/${selected.id}/actions`, {
                                 method: "POST",
                                 body: JSON.stringify({
@@ -924,7 +929,9 @@ export function IncidentWorkbench({
                             (r) =>
                               r.data.action_replayed
                                 ? `200 IDEMPOTENT REPLAY #${r.data.replay_count} — side effect NOT applied twice!`
-                                : `201 Executed (${r.data.execution_state}) + Outbox event enqueued.`
+                                : r.data.outcome?.commit_sha
+                                  ? `201 Committed on ${r.data.outcome.branch} (${r.data.outcome.commit_sha}) + Outbox enqueued.`
+                                  : `201 Executed (${r.data.execution_state}) + Outbox event enqueued.`
                           )
                         }
                         className="rounded bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
@@ -932,6 +939,34 @@ export function IncidentWorkbench({
                         Execute / Replay Action
                       </button>
                     </div>
+                    {primaryAction.outcome &&
+                      Boolean(primaryAction.outcome.branch || primaryAction.outcome.diff) && (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-emerald-900">
+                            <span className="font-semibold">GitOps Commit:</span>
+                            {typeof primaryAction.outcome.branch === "string" && (
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5">
+                                {primaryAction.outcome.branch}
+                              </span>
+                            )}
+                            {typeof primaryAction.outcome.commit_sha === "string" && (
+                              <span className="rounded bg-slate-900 px-1.5 py-0.5 text-white">
+                                {primaryAction.outcome.commit_sha}
+                              </span>
+                            )}
+                            {typeof primaryAction.outcome.file_path === "string" && (
+                              <span className="text-emerald-800">
+                                {primaryAction.outcome.file_path}
+                              </span>
+                            )}
+                          </div>
+                          {typeof primaryAction.outcome.diff === "string" && (
+                            <pre className="overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-emerald-200">
+                              {primaryAction.outcome.diff}
+                            </pre>
+                          )}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>

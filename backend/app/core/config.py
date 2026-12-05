@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     TELEMETRY_ADAPTER: str = "fixture"
     REASONING_ADAPTER: str = "gemini"
     REMEDIATION_ADAPTER: str = "simulated"
+    GITOPS_REPO_DIR: str = ".."
     FIXTURES_DIR: str = "../fixtures"
     OUTBOX_WEBHOOK_URL: str = ""
     OUTBOX_MAX_ATTEMPTS: int = 3

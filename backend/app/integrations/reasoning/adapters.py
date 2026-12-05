@@ -213,6 +213,9 @@ class CircuitBreakerReasoningAdapter:
         return fallback_res
 
 
+_GEMINI_BREAKERS: dict[tuple[str, str], CircuitBreakerReasoningAdapter] = {}
+
+
 def build_reasoning_adapter(
     settings: Settings,
     *,
@@ -229,8 +232,13 @@ def build_reasoning_adapter(
         api_key = settings.GEMINI_API_KEY.get_secret_value()
         if not api_key or api_key == "your_gemini_api_key_here":
             return RulesReasoningAdapter()
-        gemini = GeminiReasoningAdapter(
-            GeminiProvider(api_key=api_key, model=settings.GEMINI_MODEL)
-        )
-        return CircuitBreakerReasoningAdapter(primary=gemini, fallback=RulesReasoningAdapter())
+        cache_key = (api_key, settings.GEMINI_MODEL)
+        breaker = _GEMINI_BREAKERS.get(cache_key)
+        if breaker is None:
+            gemini = GeminiReasoningAdapter(
+                GeminiProvider(api_key=api_key, model=settings.GEMINI_MODEL)
+            )
+            breaker = CircuitBreakerReasoningAdapter(primary=gemini, fallback=RulesReasoningAdapter())
+            _GEMINI_BREAKERS[cache_key] = breaker
+        return breaker
     raise ValueError(f"Unsupported REASONING_ADAPTER: {choice!r}")
